@@ -1,3 +1,4 @@
+```dart
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -219,7 +220,7 @@ class StoryFeedController extends GetxController {
   }
 
   void _attachSlotListeners(_StoryPlayerSlot slot) {
-    final stream = [invalid URL];
+    final stream = slot.player.stream;
     slot.subs.addAll([
       stream.playing.listen((playing) {
         if (slot.slotId != _activeSlotId) return;
@@ -240,7 +241,7 @@ class StoryFeedController extends GetxController {
       stream.position.listen((pos) {
         if (slot.slotId != _activeSlotId) return;
         position.value = pos;
-        if (pos > [invalid URL] && playError.value != null) {
+        if (pos > Duration.zero && playError.value != null) {
           playError.value = null;
         }
       }),
@@ -256,7 +257,7 @@ class StoryFeedController extends GetxController {
         if (slot.slotId != _activeSlotId) return;
         // 仅在确实未播放且属于致命流打开失败时才报错；
         // 静默忽略 FFmpeg/解码器非致命警告，不打断正常播放。
-        if (err.isEmpty || isPlaying.value || position.value > [invalid URL]) {
+        if (err.isEmpty || isPlaying.value || position.value > Duration.zero) {
           return;
         }
         final isFatal =
@@ -277,7 +278,7 @@ class StoryFeedController extends GetxController {
         curve: Curves.easeOutCubic,
       );
     } else {
-      _player?.seek([invalid URL]);
+      _player?.seek(Duration.zero);
       _player?.play();
     }
   }
@@ -393,7 +394,7 @@ class StoryFeedController extends GetxController {
     }
 
     playError.value = null;
-    position.value = [invalid URL];
+    position.value = Duration.zero;
     duration.value = Duration(seconds: item.duration);
 
     unawaited(_syncRelation(item));
@@ -414,7 +415,7 @@ class StoryFeedController extends GetxController {
 
       standby.player.setProperty('mute', isMuted.value ? 'yes' : 'no');
       await standby.player.setRate(defaultSpeed.value);
-      await [invalid URL]();
+      await standby.player.play();
 
       if (Accounts.heartbeat.isLogin) {
         unawaited(VideoHttp.historyReport(aid: item.aid, type: 3));
@@ -447,7 +448,7 @@ class StoryFeedController extends GetxController {
 
     final mediaUri = _buildMediaUri(item.videoUrl!, item.audioUrl);
     active.player.setProperty('mute', isMuted.value ? 'yes' : 'no');
-    await [invalid URL](Media(mediaUri), play: true);
+    await active.player.open(Media(mediaUri), play: true);
     if (epoch != _playEpoch || _isDisposed) return;
 
     await active.player.setRate(defaultSpeed.value);
@@ -505,7 +506,7 @@ class StoryFeedController extends GetxController {
 
     // 后台打开流但不播放，mpv 会自动建连、拉取缓冲并解码首帧停在 00:00 待命
     standby.player.setProperty('mute', 'yes');
-    await [invalid URL](Media(mediaUri), play: false);
+    await standby.player.open(Media(mediaUri), play: false);
     if (token != _preloadEpoch ||
         _isDisposed ||
         standby.slotId == _activeSlotId) {
@@ -550,7 +551,7 @@ class StoryFeedController extends GetxController {
     if (dashVideos != null && dashVideos.isNotEmpty) {
       final capQn = maxQuality.value;
       final preferred = dashVideos.firstWhere(
-        (v) => [invalid URL] <= capQn && (v.baseUrl?.isNotEmpty ?? false),
+        (v) => v.id <= capQn && (v.baseUrl?.isNotEmpty ?? false),
         orElse: () => dashVideos.first,
       );
       final videoCandidates = <String>[
@@ -632,7 +633,7 @@ class StoryFeedController extends GetxController {
     final res = await VideoHttp.videoRelation(bvid: item.bvid);
     if (res case Success(:final response)) {
       item
-        ..isLiked = [invalid URL] ?? false
+        ..isLiked = response.like ?? false
         ..isCoined = (response.coin ?? 0) > 0
         ..isFaved = response.favorite ?? false
         ..isFollowed = response.attention ?? item.isFollowed;
@@ -802,7 +803,7 @@ class StoryFeedController extends GetxController {
     feedBack();
     final res = await VideoHttp.ugcTriple(bvid: item.bvid);
     if (res case Success(:final response)) {
-      if ([invalid URL] == true && !item.isLiked) {
+      if (response.like == true && !item.isLiked) {
         item.isLiked = true;
         item.likeCount++;
       }
@@ -899,3 +900,4 @@ class StoryFeedController extends GetxController {
     super.onClose();
   }
 }
+```
