@@ -1,4 +1,6 @@
+```dart
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -165,10 +167,13 @@ abstract final class ThemeUtils {
         },
       ),
     );
-    if (isDark && Pref.isPureBlackTheme) {
-      return darkenTheme(theme);
+    ThemeData result = (isDark && Pref.isPureBlackTheme)
+        ? darkenTheme(theme)
+        : theme;
+    if (LiquidGlass.isEnabled) {
+      result = LiquidGlass.applyToTheme(result);
     }
-    return theme;
+    return result;
   }
 
   static ThemeData darkenTheme(ThemeData theme) {
@@ -222,3 +227,4 @@ abstract final class ThemeUtils {
     );
   }
 }
+```
