@@ -1,0 +1,409 @@
+import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/pages/story_feed/controller.dart';
+import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
+import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/num_utils.dart';
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 竖屏刷视频的沉浸式交互浮层：右侧互动栏、左下作者与标题、底部进度条。
+class StoryVideoOverlay extends StatefulWidget {
+  const StoryVideoOverlay({
+    super.key,
+    required this.controller,
+    required this.item,
+    required this.isActive,
+  });
+
+  final StoryFeedController controller;
+  final StoryFeedItem item;
+  final bool isActive;
+
+  @override
+  State<StoryVideoOverlay> createState() => _StoryVideoOverlayState();
+}
+
+class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
+  bool _isDragging = false;
+  double _dragValue = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final ctr = widget.controller;
+    final item = widget.item;
+
+    return IgnorePointer(
+      ignoring: !widget.isActive,
+      child: Stack(
+        children: [
+          // 底部渐变遮罩，保证白色文字与进度条在亮色画面下仍清晰可读
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 240 + bottomPadding,
+            child: const IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Color(0x55000000),
+                      Color(0xCC000000),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 右侧互动操作列
+          Positioned(
+            right: 12,
+            bottom: 42 + bottomPadding,
+            child: Obx(() {
+              // 依赖 interactionVersion 触发当前卡片状态更新
+              ctr.interactionVersion.value;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _AvatarFollowButton(
+                    item: item,
+                    onTapAvatar: () => ctr.openMemberSpace(item),
+                    onTapFollow: () => ctr.toggleFollow(item),
+                  ),
+                  const SizedBox(height: 20),
+                  _ActionIcon(
+                    icon: item.isLiked
+                        ? Icons.thumb_up_rounded
+                        : Icons.thumb_up_outlined,
+                    label: item.likeCount > 0
+                        ? NumUtils.numFormat(item.likeCount)
+                        : '点赞',
+                    color: item.isLiked ? const Color(0xFFFF6699) : Colors.white,
+                    onTap: () => ctr.toggleLike(item),
+                    onLongPress: () => ctr.tripleAction(item),
+                  ),
+                  const SizedBox(height: 18),
+                  _ActionIcon(
+                    icon: item.isCoined
+                        ? Icons.monetization_on_rounded
+                        : Icons.monetization_on_outlined,
+                    label: item.isCoined ? '已投币' : '投币',
+                    color: item.isCoined ? const Color(0xFFFF6699) : Colors.white,
+                    onTap: () => ctr.coinOne(item),
+                  ),
+                  const SizedBox(height: 18),
+                  _ActionIcon(
+                    icon: Icons.mode_comment_outlined,
+                    label: item.replyCount > 0 ? NumUtils.numFormat(item.replyCount) : '评论',
+                    onTap: () => ctr.openComments(item),
+                  ),
+                  const SizedBox(height: 18),
+                  _ActionIcon(
+                    icon: Icons.open_in_full_rounded,
+                    label: '详情',
+                    onTap: () => ctr.openFullVideoPage(item),
+                  ),
+                  const SizedBox(height: 18),
+                  _ActionIcon(
+                    icon: Icons.share_outlined,
+                    label: '分享',
+                    onTap: () => ctr.shareVideo(item),
+                  ),
+                ],
+              );
+            }),
+          ),
+
+          // 左下角 UP主与视频标题信息
+          Positioned(
+            left: 16,
+            right: 84,
+            bottom: 42 + bottomPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (item.rcmdReason != null && item.rcmdReason!.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0x99FB7299),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      item.rcmdReason!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                GestureDetector(
+                  onTap: () => ctr.openMemberSpace(item),
+                  child: Text(
+                    '@${item.ownerName.isEmpty ? 'UP主' : item.ownerName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black54,
+                          blurRadius: 4,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                GestureDetector(
+                  onTap: () => ctr.openFullVideoPage(item),
+                  child: Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      height: 1.35,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black54,
+                          blurRadius: 4,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    if (item.viewCount > 0) ...[
+                      const Icon(
+                        Icons.play_arrow_outlined,
+                        color: Colors.white70,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        '${NumUtils.numFormat(item.viewCount)} 播放',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    const Text(
+                      '长按画面 2x · 长按点赞三连',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // 底部可拖动进度条
+          if (widget.isActive)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 6 + bottomPadding,
+              child: Obx(() {
+                final totalMs = ctr.duration.value.inMilliseconds;
+                final posMs = ctr.position.value.inMilliseconds;
+                final maxMs = totalMs > 0 ? totalMs.toDouble() : 1.0;
+                final value = _isDragging
+                    ? _dragValue.clamp(0.0, maxMs)
+                    : posMs.toDouble().clamp(0.0, maxMs);
+
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_isDragging)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '${DurationUtils.formatDuration(value ~/ 1000)} / ${DurationUtils.formatDuration(totalMs ~/ 1000)}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: _isDragging ? 4.0 : 2.2,
+                        thumbShape: RoundSliderThumbShape(
+                          enabledThumbRadius: _isDragging ? 6.0 : 0.0,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 12,
+                        ),
+                        activeTrackColor: const Color(0xFFFF6699),
+                        inactiveTrackColor: Colors.white30,
+                        thumbColor: Colors.white,
+                      ),
+                      child: Slider(
+                        value: value,
+                        min: 0,
+                        max: maxMs,
+                        onChangeStart: (v) {
+                          setState(() {
+                            _isDragging = true;
+                            _dragValue = v;
+                          });
+                        },
+                        onChanged: (v) {
+                          setState(() {
+                            _dragValue = v;
+                          });
+                        },
+                        onChangeEnd: (v) {
+                          setState(() {
+                            _isDragging = false;
+                          });
+                          ctr.seekTo(Duration(milliseconds: v.round()));
+                        },
+                      ),
+                    ),
+                  ],
+                );
+              }),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AvatarFollowButton extends StatelessWidget {
+  const _AvatarFollowButton({
+    required this.item,
+    required this.onTapAvatar,
+    required this.onTapFollow,
+  });
+
+  final StoryFeedItem item;
+  final VoidCallback onTapAvatar;
+  final VoidCallback onTapFollow;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 50,
+      height: 58,
+      child: Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          GestureDetector(
+            onTap: onTapAvatar,
+            child: Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              child: ClipOval(
+                child: NetworkImgLayer(
+                  src: item.ownerFace,
+                  width: 44,
+                  height: 44,
+                  type: .avatar,
+                ),
+              ),
+            ),
+          ),
+          if (item.ownerMid != null)
+            Positioned(
+              bottom: 0,
+              child: GestureDetector(
+                onTap: onTapFollow,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: item.isFollowed
+                        ? Colors.white24
+                        : const Color(0xFFFF6699),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1),
+                  ),
+                  child: Icon(
+                    item.isFollowed ? Icons.check : Icons.add,
+                    color: Colors.white,
+                    size: 14,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionIcon extends StatelessWidget {
+  const _ActionIcon({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.onLongPress,
+    this.color = Colors.white,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 30,
+            color: color,
+            shadows: const [
+              Shadow(color: Colors.black54, blurRadius: 6),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              shadows: [
+                Shadow(color: Colors.black54, blurRadius: 4),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
