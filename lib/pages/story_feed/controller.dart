@@ -14,6 +14,7 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
+import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -27,6 +28,15 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 /// 独立竖屏刷视频模块控制器。
 /// 自持单实例 [Player] 与 [VideoController]，不占用也不干扰原视频详情页的 PlPlayerController。
 class StoryFeedController extends GetxController {
+  // 刷视频专属设置持久化键名（带独立前缀，与原设置完全隔离）
+  static const _kAutoNext = 'storyFeed_autoNext';
+  static const _kDefaultSpeed = 'storyFeed_defaultSpeed';
+  static const _kLongPressSpeed = 'storyFeed_longPressSpeed';
+  static const _kFitMode = 'storyFeed_fitMode';
+  static const _kMaxQuality = 'storyFeed_maxQuality';
+  static const _kCleanMode = 'storyFeed_cleanMode';
+  static const _kMuted = 'storyFeed_muted';
+
   final PageController pageController = PageController();
 
   final RxList<StoryFeedItem> items = <StoryFeedItem>[].obs;
@@ -41,10 +51,35 @@ class StoryFeedController extends GetxController {
   final RxBool isPlaying = false.obs;
   final RxBool isBuffering = true.obs;
   final RxBool isLongPressSpeed = false.obs;
-  final RxBool autoNext = true.obs;
   final Rx<Duration> position = Duration.zero.obs;
   final Rx<Duration> duration = Duration.zero.obs;
   final RxnString playError = RxnString();
+
+  // 刷视频专属设置（可实时调整并持久化）
+  late final RxBool autoNext = RxBool(
+    GStorage.setting.get(_kAutoNext, defaultValue: true) as bool,
+  );
+  late final RxDouble defaultSpeed = RxDouble(
+    (GStorage.setting.get(_kDefaultSpeed, defaultValue: 1.0) as num).toDouble(),
+  );
+  late final RxDouble longPressSpeed = RxDouble(
+    (GStorage.setting.get(_kLongPressSpeed, defaultValue: 2.0) as num)
+        .toDouble(),
+  );
+  // 0: 智能适配（竖屏铺满、横屏完整）  1: 全部铺满  2: 完整显示
+  late final RxInt fitMode = RxInt(
+    GStorage.setting.get(_kFitMode, defaultValue: 0) as int,
+  );
+  // 64: 720P  80: 1080P  120: 跟随最高画质
+  late final RxInt maxQuality = RxInt(
+    GStorage.setting.get(_kMaxQuality, defaultValue: 80) as int,
+  );
+  late final RxBool cleanMode = RxBool(
+    GStorage.setting.get(_kCleanMode, defaultValue: false) as bool,
+  );
+  late final RxBool isMuted = RxBool(
+    GStorage.setting.get(_kMuted, defaultValue: false) as bool,
+  );
 
   // 触发单条互动按钮局部刷新
   final RxInt interactionVersion = 0.obs;
@@ -113,6 +148,7 @@ class StoryFeedController extends GetxController {
       userAgent: BrowserUa.pc,
       referer: HttpString.baseUrl,
     );
+    player.setProperty('mute', isMuted.value ? 'yes' : 'no');
 
     _player = player;
     videoController.value = vc;
@@ -122,6 +158,9 @@ class StoryFeedController extends GetxController {
       stream.playing.listen((playing) {
         isPlaying.value = playing;
         if (playing) {
+          if (playError.value != null) {
+            playError.value = null;
+          }
           WakelockPlus.enable();
         } else {
           WakelockPlus.disable();
@@ -132,6 +171,9 @@ class StoryFeedController extends GetxController {
       }),
       stream.position.listen((pos) {
         position.value = pos;
+        if (pos > Duration.zero && playError.value != null) {
+          playError.value = null;
+        }
       }),
       stream.duration.listen((dur) {
         duration.value = dur;
@@ -141,8 +183,17 @@ class StoryFeedController extends GetxController {
         _onVideoCompleted();
       }),
       stream.error.listen((err) {
-        if (err.isNotEmpty) {
-          playError.value = err;
+        // 仅在确实未播放且属于致命流打开失败时才报错；
+        // 忽略 FFmpeg/解码器非致命警告（如 missing picture in access unit），不打断正常播放。
+        if (err.isEmpty || isPlaying.value || position.value > Duration.zero) {
+          return;
+        }
+        final isFatal =
+            err.startsWith('Failed to open') ||
+            err.startsWith('Can not open external file') ||
+            err.startsWith('Failed to recognize file format');
+        if (isFatal) {
+          playError.value = '视频加载失败，点击重试或上滑切换下一条';
         }
       }),
     ]);
@@ -243,10 +294,15 @@ class StoryFeedController extends GetxController {
     }
   }
 
-  Future<void> playIndex(int index) async {
+  Future<void> playIndex(int index, {bool forceReloadStream = false}) async {
     if (_isDisposed || index < 0 || index >= items.length) return;
     final epoch = ++_playEpoch;
     final item = items[index];
+
+    if (forceReloadStream) {
+      item.videoUrl = null;
+      item.audioUrl = null;
+    }
 
     playError.value = null;
     isBuffering.value = true;
@@ -272,6 +328,10 @@ class StoryFeedController extends GetxController {
     await _player?.open(Media(mediaUri), play: true);
     if (epoch != _playEpoch || _isDisposed) return;
 
+    // 应用刷视频专属默认倍速与静音状态
+    await _player?.setRate(defaultSpeed.value);
+    _player?.setProperty('mute', isMuted.value ? 'yes' : 'no');
+
     // 预解析下一条视频的流地址以提升切换流畅度
     if (index + 1 < items.length) {
       unawaited(_resolveStream(items[index + 1]));
@@ -290,11 +350,15 @@ class StoryFeedController extends GetxController {
     final cid = item.cid;
     if (cid == null) return false;
 
+    final targetQn = maxQuality.value >= 120
+        ? Pref.defaultVideoQa
+        : maxQuality.value;
+
     final res = await VideoHttp.videoUrl(
       avid: item.aid,
       bvid: item.bvid,
       cid: cid,
-      qn: Pref.defaultVideoQa,
+      qn: targetQn,
       tryLook: !Accounts.main.isLogin,
       videoType: VideoType.ugc,
     );
@@ -308,9 +372,9 @@ class StoryFeedController extends GetxController {
   bool _extractPlayUrls(StoryFeedItem item, PlayUrlModel data) {
     final dashVideos = data.dash?.video;
     if (dashVideos != null && dashVideos.isNotEmpty) {
-      // 优先选择不超过 1080P (id <= 80) 的清晰度以保证刷视频秒开体验
+      final capQn = maxQuality.value;
       final preferred = dashVideos.firstWhere(
-        (v) => v.id <= 80 && (v.baseUrl?.isNotEmpty ?? false),
+        (v) => v.id <= capQn && (v.baseUrl?.isNotEmpty ?? false),
         orElse: () => dashVideos.first,
       );
       final videoCandidates = <String>[
@@ -401,6 +465,66 @@ class StoryFeedController extends GetxController {
     }
   }
 
+  // ===== 刷视频专属设置调整 =====
+
+  void setAutoNext(bool value) {
+    autoNext.value = value;
+    GStorage.setting.put(_kAutoNext, value);
+  }
+
+  void toggleAutoNext() {
+    setAutoNext(!autoNext.value);
+    SmartDialog.showToast(autoNext.value ? '已开启：播完自动下一条' : '已切换：单集循环播放');
+  }
+
+  Future<void> setDefaultSpeed(double speed) async {
+    defaultSpeed.value = speed;
+    GStorage.setting.put(_kDefaultSpeed, speed);
+    if (!isLongPressSpeed.value) {
+      await _player?.setRate(speed);
+    }
+  }
+
+  void setLongPressSpeed(double speed) {
+    longPressSpeed.value = speed;
+    GStorage.setting.put(_kLongPressSpeed, speed);
+  }
+
+  void setFitMode(int mode) {
+    fitMode.value = mode;
+    GStorage.setting.put(_kFitMode, mode);
+  }
+
+  Future<void> setMaxQuality(int qn) async {
+    if (maxQuality.value == qn) return;
+    maxQuality.value = qn;
+    GStorage.setting.put(_kMaxQuality, qn);
+    for (final item in items) {
+      item.videoUrl = null;
+      item.audioUrl = null;
+    }
+    await playIndex(currentIndex.value, forceReloadStream: true);
+  }
+
+  void setCleanMode(bool value) {
+    cleanMode.value = value;
+    GStorage.setting.put(_kCleanMode, value);
+  }
+
+  void setMuted(bool value) {
+    isMuted.value = value;
+    GStorage.setting.put(_kMuted, value);
+    _player?.setProperty('mute', value ? 'yes' : 'no');
+  }
+
+  BoxFit resolveBoxFit(StoryFeedItem item) {
+    return switch (fitMode.value) {
+      1 => BoxFit.cover,
+      2 => BoxFit.contain,
+      _ => item.isVertical ? BoxFit.cover : BoxFit.contain,
+    };
+  }
+
   // ===== 播放控制 =====
 
   Future<void> togglePlayPause() async {
@@ -421,18 +545,13 @@ class StoryFeedController extends GetxController {
     if (_player == null) return;
     feedBack();
     isLongPressSpeed.value = true;
-    await _player!.setRate(2.0);
+    await _player!.setRate(longPressSpeed.value);
   }
 
   Future<void> endLongPressSpeed() async {
     if (_player == null) return;
     isLongPressSpeed.value = false;
-    await _player!.setRate(1.0);
-  }
-
-  void toggleAutoNext() {
-    autoNext.value = !autoNext.value;
-    SmartDialog.showToast(autoNext.value ? '已开启：播完自动下一条' : '已切换：单集循环播放');
+    await _player!.setRate(defaultSpeed.value);
   }
 
   void nextVideo() {
