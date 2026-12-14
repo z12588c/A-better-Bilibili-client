@@ -9,7 +9,6 @@ import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
-import 'package:PiliPlus/pages/main_reply/view.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
@@ -52,17 +51,19 @@ class _StoryPlayerSlot {
   }
 }
 
-/// 独立竖屏刷视频模块控制器（双播放器后台预热池版本）。
-/// 前台槽位播放当前视频，备用槽位在后台提前拉流并解码下一条视频首帧，上滑瞬切秒开。
+/// 独立竖屏刷视频模块控制器（双播放器预热秒切 + 观看历史心跳上报 + 屏蔽过滤 + 分屏评论）。
 class StoryFeedController extends GetxController {
   // 刷视频专属设置持久化键名（带独立前缀，与原设置完全隔离）
   static const _kAutoNext = 'storyFeed_autoNext';
   static const _kDefaultSpeed = 'storyFeed_defaultSpeed';
   static const _kLongPressSpeed = 'storyFeed_longPressSpeed';
   static const _kFitMode = 'storyFeed_fitMode';
+  static const _kBgMode = 'storyFeed_bgMode';
   static const _kMaxQuality = 'storyFeed_maxQuality';
   static const _kCleanMode = 'storyFeed_cleanMode';
   static const _kMuted = 'storyFeed_muted';
+  static const _kShowDanmaku = 'storyFeed_showDanmaku';
+  static const _kBlockedMids = 'storyFeed_blockedMids';
 
   final PageController pageController = PageController();
 
@@ -84,6 +85,10 @@ class StoryFeedController extends GetxController {
   final Rx<Duration> duration = Duration.zero.obs;
   final RxnString playError = RxnString();
 
+  // 分屏评论面板开关（观看不中断）
+  final RxBool showSplitComments = false.obs;
+  final RxnInt currentCid = RxnInt();
+
   // 刷视频专属设置（可实时调整并持久化）
   late final RxBool autoNext = RxBool(
     GStorage.setting.get(_kAutoNext, defaultValue: true) as bool,
@@ -99,6 +104,10 @@ class StoryFeedController extends GetxController {
   late final RxInt fitMode = RxInt(
     GStorage.setting.get(_kFitMode, defaultValue: 0) as int,
   );
+  // 0: 纯黑背景  1: 呼吸动态光晕
+  late final RxInt bgMode = RxInt(
+    GStorage.setting.get(_kBgMode, defaultValue: 0) as int,
+  );
   // 64: 720P  80: 1080P  120: 跟随最高画质
   late final RxInt maxQuality = RxInt(
     GStorage.setting.get(_kMaxQuality, defaultValue: 80) as int,
@@ -109,6 +118,17 @@ class StoryFeedController extends GetxController {
   late final RxBool isMuted = RxBool(
     GStorage.setting.get(_kMuted, defaultValue: false) as bool,
   );
+  late final RxBool showDanmaku = RxBool(
+    GStorage.setting.get(_kShowDanmaku, defaultValue: true) as bool,
+  );
+
+  // 本地屏蔽的 UP 主 mid 集合
+  late final RxSet<int> blockedMids = RxSet<int>(
+    ((GStorage.setting.get(_kBlockedMids, defaultValue: <dynamic>[]) as List?) ??
+            const <dynamic>[])
+        .whereType<num>()
+        .map((e) => e.toInt()),
+  );
 
   // 触发单条互动按钮局部刷新
   final RxInt interactionVersion = 0.obs;
@@ -116,6 +136,7 @@ class StoryFeedController extends GetxController {
   final Set<String> _seenBvids = <String>{};
   final Map<String, Future<bool>> _resolvingMap = <String, Future<bool>>{};
 
+  StoryFeedItem? _lastPlayingItem;
   int _freshIdx = 0;
   int _playEpoch = 0;
   int _preloadEpoch = 0;
@@ -151,7 +172,6 @@ class StoryFeedController extends GetxController {
     final opt = <String, String>{
       'video-sync': Pref.videoSync,
       if (Platform.isAndroid) 'ao': Pref.audioOutput,
-      // 针对刷视频场景优化快速起播与轻量缓存
       'cache': 'yes',
       'demuxer-max-bytes': '32MiB',
       'demuxer-readahead-secs': '12',
@@ -255,8 +275,6 @@ class StoryFeedController extends GetxController {
       }),
       stream.error.listen((err) {
         if (slot.slotId != _activeSlotId) return;
-        // 仅在确实未播放且属于致命流打开失败时才报错；
-        // 静默忽略 FFmpeg/解码器非致命警告，不打断正常播放。
         if (err.isEmpty || isPlaying.value || position.value > Duration.zero) {
           return;
         }
@@ -272,6 +290,10 @@ class StoryFeedController extends GetxController {
   }
 
   void _onVideoCompleted() {
+    final cur = currentItem;
+    if (cur != null) {
+      unawaited(_reportWatchHistory(cur, progressSec: cur.duration));
+    }
     if (autoNext.value && currentIndex.value + 1 < items.length) {
       pageController.nextPage(
         duration: const Duration(milliseconds: 280),
@@ -283,6 +305,27 @@ class StoryFeedController extends GetxController {
     }
   }
 
+  /// 上报 B 站观看历史记录（使用 heartBeat 接口携带 bvid + cid + 播放秒数，确保写入历史记录）
+  Future<void> _reportWatchHistory(
+    StoryFeedItem item, {
+    int? progressSec,
+  }) async {
+    if (!Accounts.heartbeat.isLogin) return;
+    try {
+      final cid = item.cid ?? await SearchHttp.ab2c(aid: item.aid, bvid: item.bvid);
+      if (cid == null) return;
+      item.cid = cid;
+      final prog = (progressSec ?? position.value.inSeconds).clamp(0, 1 << 30);
+      await VideoHttp.heartBeat(
+        aid: item.aid,
+        bvid: item.bvid,
+        cid: cid,
+        progress: prog,
+        videoType: VideoType.ugc,
+      );
+    } catch (_) {}
+  }
+
   /// 首次加载或刷新视频流
   Future<void> loadInitialFeed({bool refresh = false}) async {
     if (isLoadingFeed.value) return;
@@ -290,6 +333,10 @@ class StoryFeedController extends GetxController {
     feedError.value = null;
 
     if (refresh) {
+      if (_lastPlayingItem != null) {
+        unawaited(_reportWatchHistory(_lastPlayingItem!));
+        _lastPlayingItem = null;
+      }
       for (final slot in _slots) {
         await slot.player.pause();
         slot
@@ -327,7 +374,6 @@ class StoryFeedController extends GetxController {
     isLoadingMore.value = false;
     if (fetched.isNotEmpty) {
       items.addAll(fetched);
-      // 刚补完队列时立刻预热下一条
       _schedulePreload(currentIndex.value + 1);
     }
   }
@@ -335,12 +381,20 @@ class StoryFeedController extends GetxController {
   Future<List<StoryFeedItem>> _fetchBatch() async {
     final result = <StoryFeedItem>[];
 
+    bool shouldKeep(StoryFeedItem? item) {
+      if (item == null) return false;
+      if (item.ownerMid != null && blockedMids.contains(item.ownerMid)) {
+        return false;
+      }
+      return _seenBvids.add(item.bvid);
+    }
+
     final appRes = await VideoHttp.rcmdVideoListApp(freshIdx: _freshIdx++);
     if (appRes case Success(:final response)) {
       for (final raw in response) {
         final item = StoryFeedItem.fromAppRcmd(raw);
-        if (item != null && _seenBvids.add(item.bvid)) {
-          result.add(item);
+        if (shouldKeep(item)) {
+          result.add(item!);
         }
       }
     }
@@ -353,8 +407,8 @@ class StoryFeedController extends GetxController {
       if (webRes case Success(:final response)) {
         for (final raw in response) {
           final item = StoryFeedItem.fromWebRcmd(raw);
-          if (item != null && _seenBvids.add(item.bvid)) {
-            result.add(item);
+          if (shouldKeep(item)) {
+            result.add(item!);
           }
         }
       }
@@ -365,6 +419,15 @@ class StoryFeedController extends GetxController {
 
   void onPageChanged(int index) {
     if (index == currentIndex.value) return;
+    // 离开上一条视频前上报其实际观看进度到历史记录
+    if (_lastPlayingItem != null) {
+      unawaited(
+        _reportWatchHistory(
+          _lastPlayingItem!,
+          progressSec: position.value.inSeconds,
+        ),
+      );
+    }
     currentIndex.value = index;
     playIndex(index);
 
@@ -379,6 +442,7 @@ class StoryFeedController extends GetxController {
     }
     final epoch = ++_playEpoch;
     final item = items[index];
+    _lastPlayingItem = item;
 
     if (forceReloadStream) {
       item.videoUrl = null;
@@ -394,6 +458,7 @@ class StoryFeedController extends GetxController {
     }
 
     playError.value = null;
+    currentCid.value = item.cid;
     position.value = Duration.zero;
     duration.value = Duration(seconds: item.duration);
 
@@ -417,11 +482,7 @@ class StoryFeedController extends GetxController {
       await standby.player.setRate(defaultSpeed.value);
       await standby.player.play();
 
-      if (Accounts.heartbeat.isLogin) {
-        unawaited(VideoHttp.historyReport(aid: item.aid, type: 3));
-      }
-
-      // 立刻复用旧槽位在后台预热再下一条视频
+      unawaited(_reportWatchHistory(item, progressSec: 1));
       _schedulePreload(index + 1);
       return;
     }
@@ -452,21 +513,15 @@ class StoryFeedController extends GetxController {
     if (epoch != _playEpoch || _isDisposed) return;
 
     await active.player.setRate(defaultSpeed.value);
+    unawaited(_reportWatchHistory(item, progressSec: 1));
 
-    if (Accounts.heartbeat.isLogin) {
-      unawaited(VideoHttp.historyReport(aid: item.aid, type: 3));
-    }
-
-    // 后台并发预热下一条视频首帧 + 提前解析下下条链接
     _schedulePreload(index + 1);
   }
 
-  /// 在备用播放器槽位静默加载并缓冲下一条视频首帧，实现上滑零等待秒开
   void _schedulePreload(int nextIndex) {
     if (_isDisposed || nextIndex < 0 || nextIndex >= items.length) return;
     final preloadToken = ++_preloadEpoch;
 
-    // 提前解析下下条视频的 URL
     if (nextIndex + 1 < items.length) {
       unawaited(_resolveStream(items[nextIndex + 1]));
     }
@@ -484,7 +539,6 @@ class StoryFeedController extends GetxController {
       return;
     }
 
-    // 同步预拉取下一条的作者头像与互动数
     unawaited(_syncRelation(item));
 
     final ok = await _resolveStream(item);
@@ -495,7 +549,6 @@ class StoryFeedController extends GetxController {
       return;
     }
 
-    // 确保该槽位仍是备用槽位（用户可能在此期间已经切过去了）
     if (standby.slotId == _activeSlotId) return;
 
     final mediaUri = _buildMediaUri(item.videoUrl!, item.audioUrl);
@@ -504,7 +557,6 @@ class StoryFeedController extends GetxController {
       ..boundBvid = item.bvid
       ..isPreloaded = false;
 
-    // 后台打开流但不播放，mpv 会自动建连、拉取缓冲并解码首帧停在 00:00 待命
     standby.player.setProperty('mute', 'yes');
     await standby.player.open(Media(mediaUri), play: false);
     if (token != _preloadEpoch ||
@@ -522,6 +574,9 @@ class StoryFeedController extends GetxController {
         item.cid ??= await SearchHttp.ab2c(aid: item.aid, bvid: item.bvid);
         final cid = item.cid;
         if (cid == null) return false;
+        if (currentItem?.bvid == item.bvid) {
+          currentCid.value = cid;
+        }
 
         final targetQn = maxQuality.value >= 120
             ? Pref.defaultVideoQa
@@ -641,6 +696,94 @@ class StoryFeedController extends GetxController {
     }
   }
 
+  // ===== 屏蔽 / 不感兴趣 =====
+
+  Future<void> dislikeItem(StoryFeedItem item) async {
+    feedBack();
+    // 尝试 B 站推荐流不感兴趣接口；未拿到 app key 时兜底点踩接口
+    final res = await VideoHttp.feedDislike(
+      goto: 'av',
+      id: item.aid,
+      reasonId: 1,
+    );
+    if (!res.isSuccess && Accounts.main.isLogin) {
+      await VideoHttp.dislikeVideo(bvid: item.bvid, type: false);
+    }
+    _removeItemAndAdvance(item.bvid);
+    SmartDialog.showToast('已标记不感兴趣，将减少此类推荐');
+  }
+
+  Future<void> blockAuthor(StoryFeedItem item) async {
+    final mid = item.ownerMid;
+    if (mid == null) {
+      await dislikeItem(item);
+      return;
+    }
+    feedBack();
+    blockedMids.add(mid);
+    GStorage.setting.put(_kBlockedMids, blockedMids.toList());
+
+    unawaited(
+      VideoHttp.feedDislike(goto: 'av', id: item.aid, reasonId: 1),
+    );
+    _removeAuthorAndAdvance(mid);
+    SmartDialog.showToast('已屏蔽 UP 主「${item.ownerName}」');
+  }
+
+  void clearBlockedAuthors() {
+    blockedMids.clear();
+    GStorage.setting.put(_kBlockedMids, <int>[]);
+    SmartDialog.showToast('已清空刷视频屏蔽名单');
+  }
+
+  void _removeItemAndAdvance(String bvid) {
+    final removeIdx = items.indexWhere((e) => e.bvid == bvid);
+    if (removeIdx == -1) return;
+    items.removeAt(removeIdx);
+    _reconcileAfterRemove(removeIdx);
+  }
+
+  void _removeAuthorAndAdvance(int mid) {
+    final curIdx = currentIndex.value;
+    items.removeWhere((e) => e.ownerMid == mid);
+    _reconcileAfterRemove(curIdx);
+  }
+
+  void _reconcileAfterRemove(int fallbackIdx) {
+    for (final slot in _slots) {
+      slot
+        ..boundIndex = null
+        ..boundBvid = null
+        ..isPreloaded = false;
+    }
+    if (items.isEmpty) {
+      unawaited(loadInitialFeed(refresh: true));
+      return;
+    }
+    final nextIdx = fallbackIdx.clamp(0, items.length - 1);
+    currentIndex.value = nextIdx;
+    if (pageController.hasClients) {
+      pageController.jumpToPage(nextIdx);
+    }
+    unawaited(playIndex(nextIdx));
+    if (items.length - nextIdx <= 4) {
+      unawaited(loadMoreFeed());
+    }
+  }
+
+  // ===== 分屏评论开关 =====
+
+  void toggleSplitComments() {
+    feedBack();
+    showSplitComments.value = !showSplitComments.value;
+  }
+
+  void closeSplitComments() {
+    if (showSplitComments.value) {
+      showSplitComments.value = false;
+    }
+  }
+
   // ===== 刷视频专属设置调整 =====
 
   void setAutoNext(bool value) {
@@ -671,6 +814,11 @@ class StoryFeedController extends GetxController {
     GStorage.setting.put(_kFitMode, mode);
   }
 
+  void setBgMode(int mode) {
+    bgMode.value = mode;
+    GStorage.setting.put(_kBgMode, mode);
+  }
+
   Future<void> setMaxQuality(int qn) async {
     if (maxQuality.value == qn) return;
     maxQuality.value = qn;
@@ -697,6 +845,16 @@ class StoryFeedController extends GetxController {
     isMuted.value = value;
     GStorage.setting.put(_kMuted, value);
     _player?.setProperty('mute', value ? 'yes' : 'no');
+  }
+
+  void setShowDanmaku(bool value) {
+    showDanmaku.value = value;
+    GStorage.setting.put(_kShowDanmaku, value);
+  }
+
+  void toggleDanmaku() {
+    setShowDanmaku(!showDanmaku.value);
+    SmartDialog.showToast(showDanmaku.value ? '已开启弹幕' : '已关闭弹幕');
   }
 
   BoxFit resolveBoxFit(StoryFeedItem item) {
@@ -839,11 +997,6 @@ class StoryFeedController extends GetxController {
     }
   }
 
-  Future<void> openComments(StoryFeedItem item) async {
-    await _pauseForSubRoute();
-    MainReplyPage.toMainReplyPage(oid: item.aid, replyType: 1);
-  }
-
   Future<void> openFullVideoPage(StoryFeedItem item) async {
     await _pauseForSubRoute();
     final cid = item.cid ?? await SearchHttp.ab2c(aid: item.aid, bvid: item.bvid);
@@ -889,6 +1042,14 @@ class StoryFeedController extends GetxController {
 
   @override
   void onClose() {
+    if (_lastPlayingItem != null) {
+      unawaited(
+        _reportWatchHistory(
+          _lastPlayingItem!,
+          progressSec: position.value.inSeconds,
+        ),
+      );
+    }
     _isDisposed = true;
     WakelockPlus.disable();
     videoController.value = null;
