@@ -23,6 +23,7 @@ import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:easy_debounce/easy_throttle.dart';
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,7 +50,7 @@ class _StorySplitReplyController extends ReplyController<MainListReply>
   void onInit() {
     super.onInit();
     if (_initialUpMid != null) {
-      upMid = _initialUpMid;
+      upMid = Int64(_initialUpMid);
     }
     queryData();
   }
