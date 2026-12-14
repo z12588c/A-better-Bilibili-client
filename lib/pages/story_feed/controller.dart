@@ -127,7 +127,7 @@ class StoryFeedController extends GetxController {
     ((GStorage.setting.get(_kBlockedMids, defaultValue: <dynamic>[]) as List?) ??
             const <dynamic>[])
         .whereType<num>()
-        .map((e) => e.toInt()),
+        .map((e) => e.toInt()).toSet(),
   );
 
   // 触发单条互动按钮局部刷新
