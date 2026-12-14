@@ -1,16 +1,20 @@
 
+import 'dart:ui';
+
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/pages/story_feed/controller.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
+import 'package:PiliPlus/pages/story_feed/widgets/story_danmaku_overlay.dart';
+import 'package:PiliPlus/pages/story_feed/widgets/story_split_reply_panel.dart';
 import 'package:PiliPlus/pages/story_feed/widgets/story_video_overlay.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/simple_video_texture.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 独立竖屏刷视频页面（双播放器秒开 + 专属设置 + 液态玻璃联动）。
+/// 独立竖屏刷视频页面（双播放器秒开 + 纯黑/呼吸背景 + 历史记录 + 屏蔽 + 分屏评论）。
 /// 路由：`/storyFeed`，不修改任何原有页面逻辑。
 class StoryFeedPage extends StatefulWidget {
   const StoryFeedPage({super.key});
@@ -57,6 +61,11 @@ class _StoryFeedPageState extends State<StoryFeedPage>
       _controller.togglePlayPause();
       return KeyEventResult.handled;
     }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        _controller.showSplitComments.value) {
+      _controller.closeSplitComments();
+      return KeyEventResult.handled;
+    }
     return KeyEventResult.ignored;
   }
 
@@ -74,162 +83,292 @@ class _StoryFeedPageState extends State<StoryFeedPage>
     );
   }
 
+  Widget _buildVideoStage(double topPadding) {
+    return Stack(
+      children: [
+        // 主体竖向滑动视频流
+        Obx(() {
+          if (_controller.isLoadingFeed.value && _controller.items.isEmpty) {
+            return const Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            );
+          }
+
+          if (_controller.items.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _controller.feedError.value ?? '暂无视频',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () =>
+                          _controller.loadInitialFeed(refresh: true),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('重新加载'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return PageView.builder(
+            controller: _controller.pageController,
+            scrollDirection: Axis.vertical,
+            itemCount: _controller.items.length,
+            onPageChanged: _controller.onPageChanged,
+            itemBuilder: (context, index) {
+              final item = _controller.items[index];
+              return Obx(() {
+                final isActive = _controller.currentIndex.value == index;
+                return _StoryFeedSlide(
+                  controller: _controller,
+                  item: item,
+                  isActive: isActive,
+                );
+              });
+            },
+          );
+        }),
+
+        // 顶部半透明导航栏
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Container(
+            padding: EdgeInsets.fromLTRB(8, topPadding + 6, 8, 12),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x99000000), Colors.transparent],
+              ),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: Get.back,
+                  icon: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                  tooltip: '返回',
+                ),
+                const Text(
+                  '刷视频',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                Obx(
+                  () => _controller.cleanMode.value
+                      ? ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          backgroundColor: Colors.black54,
+                          side: const BorderSide(color: Colors.white30),
+                          label: const Text(
+                            '退出清屏',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                            ),
+                          ),
+                          onPressed: () => _controller.setCleanMode(false),
+                        )
+                      : ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          backgroundColor: Colors.black45,
+                          side: const BorderSide(color: Colors.white24),
+                          label: Text(
+                            _controller.autoNext.value ? '自动连播' : '单集循环',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                            ),
+                          ),
+                          onPressed: _controller.toggleAutoNext,
+                        ),
+                ),
+                Obx(
+                  () => IconButton(
+                    onPressed: _controller.toggleDanmaku,
+                    icon: Icon(
+                      _controller.showDanmaku.value
+                          ? Icons.subtitles_outlined
+                          : Icons.subtitles_off_outlined,
+                      color: _controller.showDanmaku.value
+                          ? Colors.white
+                          : Colors.white54,
+                    ),
+                    tooltip: _controller.showDanmaku.value ? '关闭弹幕' : '开启弹幕',
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => _controller.loadInitialFeed(refresh: true),
+                  icon: const Icon(
+                    Icons.refresh_rounded,
+                    color: Colors.white,
+                  ),
+                  tooltip: '刷新推荐流',
+                ),
+                IconButton(
+                  onPressed: _openSettingsSheet,
+                  icon: const Icon(
+                    Icons.tune_rounded,
+                    color: Colors.white,
+                  ),
+                  tooltip: '刷视频设置',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.paddingOf(context).top;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Focus(
-        focusNode: _focusNode,
-        autofocus: true,
-        onKeyEvent: _handleKeyEvent,
-        child: Scaffold(
-          backgroundColor: Colors.black,
-          body: Stack(
-            children: [
-              // 主体竖向滑动视频流
-              Obx(() {
-                if (_controller.isLoadingFeed.value &&
-                    _controller.items.isEmpty) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  );
-                }
+      child: Obx(() {
+        final commentsOpen = _controller.showSplitComments.value;
+        final current = _controller.currentItem;
 
-                if (_controller.items.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _controller.feedError.value ?? '暂无视频',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 15,
-                            ),
+        return PopScope(
+          canPop: !commentsOpen,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && commentsOpen) {
+              _controller.closeSplitComments();
+            }
+          },
+          child: Focus(
+            focusNode: _focusNode,
+            autofocus: true,
+            onKeyEvent: _handleKeyEvent,
+            child: Scaffold(
+              backgroundColor: Colors.black,
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  final videoStage = _buildVideoStage(topPadding);
+                  if (!commentsOpen || current == null) {
+                    return videoStage;
+                  }
+
+                  final isLandscape = constraints.maxWidth >= 680;
+                  if (isLandscape) {
+                    final panelWidth = (constraints.maxWidth * 0.38)
+                        .clamp(320.0, 440.0);
+                    return Row(
+                      children: [
+                        Expanded(child: videoStage),
+                        SizedBox(
+                          width: panelWidth,
+                          child: StorySplitReplyPanel(
+                            key: ValueKey(current.aid),
+                            oid: current.aid,
+                            upMid: current.ownerMid,
+                            isLandscape: true,
+                            onClose: _controller.closeSplitComments,
                           ),
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                            onPressed: () =>
-                                _controller.loadInitialFeed(refresh: true),
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('重新加载'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
+                        ),
+                      ],
+                    );
+                  }
 
-                return PageView.builder(
-                  controller: _controller.pageController,
-                  scrollDirection: Axis.vertical,
-                  itemCount: _controller.items.length,
-                  onPageChanged: _controller.onPageChanged,
-                  itemBuilder: (context, index) {
-                    final item = _controller.items[index];
-                    return Obx(() {
-                      final isActive = _controller.currentIndex.value == index;
-                      return _StoryFeedSlide(
-                        controller: _controller,
-                        item: item,
-                        isActive: isActive,
-                      );
-                    });
-                  },
-                );
-              }),
-
-              // 顶部半透明导航栏
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  padding: EdgeInsets.fromLTRB(8, topPadding + 6, 8, 12),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x99000000), Colors.transparent],
-                    ),
-                  ),
-                  child: Row(
+                  // 手机竖屏：上方视频继续播，下方 60% 分屏评论
+                  return Column(
                     children: [
-                      IconButton(
-                        onPressed: Get.back,
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: Colors.white,
-                          size: 20,
+                      Expanded(flex: 4, child: videoStage),
+                      Expanded(
+                        flex: 6,
+                        child: StorySplitReplyPanel(
+                          key: ValueKey(current.aid),
+                          oid: current.aid,
+                          upMid: current.ownerMid,
+                          isLandscape: false,
+                          onClose: _controller.closeSplitComments,
                         ),
-                        tooltip: '返回',
-                      ),
-                      const Text(
-                        '刷视频',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Spacer(),
-                      Obx(
-                        () => _controller.cleanMode.value
-                            ? ActionChip(
-                                visualDensity: VisualDensity.compact,
-                                backgroundColor: Colors.black54,
-                                side: const BorderSide(color: Colors.white30),
-                                label: const Text(
-                                  '退出清屏',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                onPressed: () =>
-                                    _controller.setCleanMode(false),
-                              )
-                            : ActionChip(
-                                visualDensity: VisualDensity.compact,
-                                backgroundColor: Colors.black45,
-                                side: const BorderSide(color: Colors.white24),
-                                label: Text(
-                                  _controller.autoNext.value ? '自动连播' : '单集循环',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                onPressed: _controller.toggleAutoNext,
-                              ),
-                      ),
-                      IconButton(
-                        onPressed: () =>
-                            _controller.loadInitialFeed(refresh: true),
-                        icon: const Icon(
-                          Icons.refresh_rounded,
-                          color: Colors.white,
-                        ),
-                        tooltip: '刷新推荐流',
-                      ),
-                      IconButton(
-                        onPressed: _openSettingsSheet,
-                        icon: const Icon(
-                          Icons.tune_rounded,
-                          color: Colors.white,
-                        ),
-                        tooltip: '刷视频设置',
                       ),
                     ],
-                  ),
-                ),
+                  );
+                },
               ),
-            ],
+            ),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+/// 呼吸动态光晕背景：对视频封面做超高斯模糊 + 暗化 + 柔和呼吸缩放，避免生硬的锐利封面穿帮。
+class _BreathingCoverBackdrop extends StatefulWidget {
+  const _BreathingCoverBackdrop({required this.coverUrl});
+
+  final String coverUrl;
+
+  @override
+  State<_BreathingCoverBackdrop> createState() =>
+      _BreathingCoverBackdropState();
+}
+
+class _BreathingCoverBackdropState extends State<_BreathingCoverBackdrop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4800),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: _anim,
+        builder: (context, child) {
+          final t = Curves.easeInOutSine.transform(_anim.value);
+          final scale = 1.12 + t * 0.10;
+          final opacity = 0.42 + t * 0.24;
+          return Transform.scale(
+            scale: scale,
+            child: Opacity(opacity: opacity, child: child),
+          );
+        },
+        child: ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 46, sigmaY: 46),
+          child: NetworkImgLayer.adaptive(
+            src: widget.coverUrl,
+            fit: BoxFit.cover,
+            borderRadius: BorderRadius.zero,
           ),
         ),
       ),
@@ -263,14 +402,30 @@ class _StoryFeedSlide extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 封面占位层，视频首帧渲染前避免黑屏闪烁
+          // 背景层：纯黑背景 OR 呼吸动态光晕（不再露出锐利裁切封面）
+          const ColoredBox(color: Colors.black),
           if (item.cover != null && item.cover!.isNotEmpty)
             Obx(() {
-              final fit = controller.resolveBoxFit(item);
-              return NetworkImgLayer.adaptive(
-                src: item.cover,
-                fit: fit,
-                borderRadius: BorderRadius.zero,
+              if (controller.bgMode.value != 1) {
+                return const SizedBox.shrink();
+              }
+              return _BreathingCoverBackdrop(coverUrl: item.cover!);
+            }),
+
+          // 首帧加载前的封面占位（严格按原比例居中显示，开始播放后淡出隐藏）
+          if (item.cover != null && item.cover!.isNotEmpty)
+            Obx(() {
+              final hideCover = isActive && controller.isPlaying.value;
+              return IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity: hideCover ? 0.0 : 1.0,
+                  child: NetworkImgLayer.adaptive(
+                    src: item.cover,
+                    fit: BoxFit.contain,
+                    borderRadius: BorderRadius.zero,
+                  ),
+                ),
               );
             }),
 
@@ -287,6 +442,21 @@ class _StoryFeedSlide extends StatelessWidget {
                   key: ValueKey(vc),
                   controller: vc,
                 ),
+              );
+            }),
+
+          // 弹幕层（仅当前激活页且开启弹幕时渲染）
+          if (isActive)
+            Obx(() {
+              if (!controller.showDanmaku.value) {
+                return const SizedBox.shrink();
+              }
+              final cid = controller.currentCid.value ?? item.cid;
+              if (cid == null) return const SizedBox.shrink();
+              return StoryDanmakuOverlay(
+                key: ValueKey(cid),
+                controller: controller,
+                cid: cid,
               );
             }),
 
@@ -475,6 +645,19 @@ class _StorySettingsSheet extends StatelessWidget {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
+                  '显示弹幕',
+                  style: TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                subtitle: const Text(
+                  '跟随全局弹幕字体与屏蔽配置',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                value: controller.showDanmaku.value,
+                onChanged: controller.setShowDanmaku,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
                   '静音播放',
                   style: TextStyle(color: Colors.white, fontSize: 14),
                 ),
@@ -483,6 +666,29 @@ class _StorySettingsSheet extends StatelessWidget {
               ),
 
               const SizedBox(height: 10),
+              const Text(
+                '背景样式',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildChoice(
+                    label: '纯黑背景',
+                    selected: controller.bgMode.value == 0,
+                    onTap: () => controller.setBgMode(0),
+                  ),
+                  _buildChoice(
+                    label: '呼吸动态光晕',
+                    selected: controller.bgMode.value == 1,
+                    onTap: () => controller.setBgMode(1),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 14),
               const Text(
                 '画面填充模式',
                 style: TextStyle(color: Colors.white70, fontSize: 13),
