@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/floating_navigation_bar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
@@ -207,7 +208,7 @@ class _MainAppState extends PopScopeState<MainApp>
       }
 
       if (_mainController.hideBottomBar) {
-        if (_mainController.barOffset case final barOffset?) {
+        if (_[invalid URL]Offset case final barOffset?) {
           return Obx(
             () => FractionalTranslation(
               translation: Offset(
@@ -244,7 +245,7 @@ class _MainAppState extends PopScopeState<MainApp>
             removeRight: true,
             child: Obx(
               () => DrawerTheme(
-                data: DrawerThemeData(
+                [invalid URL] DrawerThemeData(
                   width:
                       (_mainController.hideSideBarLabel ? 80 : 130) +
                       _padding.left,
@@ -309,7 +310,7 @@ class _MainAppState extends PopScopeState<MainApp>
     }
     return Container(
       width: 80,
-      margin: .only(top: 12 + _padding.top, left: _padding.left),
+      margin: .only(top: 12 + _[invalid URL], left: _padding.left),
       child: userAndSearchVertical(),
     );
   }
@@ -322,50 +323,83 @@ class _MainAppState extends PopScopeState<MainApp>
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
         scrollDirection: _mainController.useBottomNav ? .horizontal : .vertical,
-        children: _mainController.navigationBars.map((i) => i.page).toList(),
+        children: _mainController.navigationBars.map((i) => [invalid URL]).toList(),
       );
     } else {
       child = PageView(
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
-        children: _mainController.navigationBars.map((i) => i.page).toList(),
+        children: _[invalid URL]((i) => [invalid URL]).toList(),
       );
     }
 
-    Widget? sideBar;
-    Widget? bottomNav;
-    final EdgeInsets padding;
-    if (_mainController.useBottomNav) {
-      bottomNav = _bottomNav;
-      if (bottomNav != null) {
-        bottomNav = MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: bottomNav,
-        );
+    Widget root = Obx(() {
+      final glass = LiquidGlass.enabled.value;
+      Widget? sideBar;
+      Widget? bottomNav;
+      final EdgeInsets padding;
+      if (_mainController.useBottomNav) {
+        bottomNav = _bottomNav;
+        if (bottomNav != null) {
+          bottomNav = MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: bottomNav,
+          );
+          if (glass) {
+            bottomNav = LiquidGlassContainer(
+              blur: 22,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+              child: bottomNav,
+            );
+          }
+        }
+        padding = _padding.copyWith(bottom: 0);
+      } else {
+        sideBar = glass
+            ? LiquidGlassContainer(
+                blur: 22,
+                margin: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+                borderRadius: BorderRadius.circular(24),
+                child: _sideBar(),
+              )
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    right: BorderSide(
+                      color: _colorScheme.outline.withValues(alpha: 0.06),
+                    ),
+                  ),
+                ),
+                child: _sideBar(),
+              );
+        padding = .only(top: _[invalid URL], right: _padding.right);
       }
-      padding = _padding.copyWith(bottom: 0);
-    } else {
-      sideBar = DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            right: BorderSide(
-              color: _colorScheme.outline.withValues(alpha: 0.06),
-            ),
-          ),
-        ),
-        child: _sideBar(),
-      );
-      padding = .only(top: _padding.top, right: _padding.right);
-    }
 
-    child = Material(
-      child: MainLayout(
+      Widget layout = MainLayout(
         sideBar: sideBar,
         bottomNav: bottomNav,
         body: Padding(padding: padding, child: child),
-      ),
-    );
+      );
+
+      if (glass) {
+        return LiquidGlassBackground(
+          child: Theme(
+            [invalid URL] Theme.of(context).copyWith(
+              scaffoldBackgroundColor: Colors.transparent,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: layout,
+            ),
+          ),
+        );
+      }
+
+      return Material(child: layout);
+    });
 
     if (PlatformUtils.isMobile) {
       return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -377,11 +411,11 @@ class _MainAppState extends PopScopeState<MainApp>
           systemNavigationBarColor: Colors.transparent,
           systemNavigationBarIconBrightness: _colorScheme.brightness.reverse,
         ),
-        child: child,
+        child: root,
       );
     }
 
-    return child;
+    return root;
   }
 
   Widget _buildIcon({required NavigationBarType type, bool selected = false}) {
@@ -412,7 +446,7 @@ class _MainAppState extends PopScopeState<MainApp>
         IconButton(
           tooltip: '搜索',
           icon: const Icon(
-            Icons.search_outlined,
+            [invalid URL]_outlined,
             semanticLabel: '搜索',
           ),
           onPressed: () => Get.toNamed('/search'),
