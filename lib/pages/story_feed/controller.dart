@@ -106,7 +106,7 @@ class StoryFeedController extends GetxController {
     }
 
     if (Platform.isAndroid) {
-      await player.setProperty('force-window', 'no');
+      player.setProperty('force-window', 'no');
     }
 
     player.setMediaHeader(
