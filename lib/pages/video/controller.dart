@@ -1,4 +1,4 @@
-```dart
+
 import 'dart:async';
 import 'dart:convert' show utf8, jsonDecode;
 import 'dart:io' show Platform, File;
@@ -1783,4 +1783,3 @@ class VideoDetailController extends GetxController
     }
   }
 }
-```
