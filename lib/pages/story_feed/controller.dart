@@ -1,4 +1,4 @@
-```dart
+
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -900,4 +900,3 @@ class StoryFeedController extends GetxController {
     super.onClose();
   }
 }
-```
