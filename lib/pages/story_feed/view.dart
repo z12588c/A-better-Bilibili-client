@@ -58,6 +58,18 @@ class _StoryFeedPageState extends State<StoryFeedPage>
     return KeyEventResult.ignored;
   }
 
+  void _openSettingsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A1E),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => _StorySettingsSheet(controller: _controller),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.paddingOf(context).top;
@@ -163,19 +175,34 @@ class _StoryFeedPageState extends State<StoryFeedPage>
                       ),
                       const Spacer(),
                       Obx(
-                        () => ActionChip(
-                          visualDensity: VisualDensity.compact,
-                          backgroundColor: Colors.black45,
-                          side: const BorderSide(color: Colors.white24),
-                          label: Text(
-                            _controller.autoNext.value ? '自动连播' : '单集循环',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                            ),
-                          ),
-                          onPressed: _controller.toggleAutoNext,
-                        ),
+                        () => _controller.cleanMode.value
+                            ? ActionChip(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: Colors.black54,
+                                side: const BorderSide(color: Colors.white30),
+                                label: const Text(
+                                  '退出清屏',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                onPressed: () =>
+                                    _controller.setCleanMode(false),
+                              )
+                            : ActionChip(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: Colors.black45,
+                                side: const BorderSide(color: Colors.white24),
+                                label: Text(
+                                  _controller.autoNext.value ? '自动连播' : '单集循环',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                onPressed: _controller.toggleAutoNext,
+                              ),
                       ),
                       IconButton(
                         onPressed: () =>
@@ -185,6 +212,14 @@ class _StoryFeedPageState extends State<StoryFeedPage>
                           color: Colors.white,
                         ),
                         tooltip: '刷新推荐流',
+                      ),
+                      IconButton(
+                        onPressed: _openSettingsSheet,
+                        icon: const Icon(
+                          Icons.tune_rounded,
+                          color: Colors.white,
+                        ),
+                        tooltip: '刷视频设置',
                       ),
                     ],
                   ),
@@ -226,29 +261,33 @@ class _StoryFeedSlide extends StatelessWidget {
         children: [
           // 封面占位层，视频首帧渲染前避免黑屏闪烁
           if (item.cover != null && item.cover!.isNotEmpty)
-            NetworkImgLayer.adaptive(
-              src: item.cover,
-              fit: item.isVertical ? .cover : .contain,
-              borderRadius: BorderRadius.zero,
-            ),
+            Obx(() {
+              final fit = controller.resolveBoxFit(item);
+              return NetworkImgLayer.adaptive(
+                src: item.cover,
+                fit: fit,
+                borderRadius: BorderRadius.zero,
+              );
+            }),
 
           // 视频纹理层（仅当前激活页挂载）
           if (isActive)
             Obx(() {
               final vc = controller.videoController.value;
+              final fit = controller.resolveBoxFit(item);
               if (vc == null) return const SizedBox.shrink();
               return FittedBox(
-                fit: item.isVertical ? BoxFit.cover : BoxFit.contain,
+                fit: fit,
                 clipBehavior: Clip.hardEdge,
                 child: SimpleVideo(controller: vc),
               );
             }),
 
-          // 缓冲 / 暂停 / 错误 / 2x倍速中心提示
+          // 缓冲 / 暂停 / 致命错误 / 倍速中心提示
           if (isActive)
             Obx(() {
               final err = controller.playError.value;
-              if (err != null) {
+              if (err != null && !controller.isPlaying.value) {
                 return Center(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -272,8 +311,10 @@ class _StoryFeedSlide extends StatelessWidget {
                         ),
                         const SizedBox(height: 10),
                         FilledButton(
-                          onPressed: () =>
-                              controller.playIndex(controller.currentIndex.value),
+                          onPressed: () => controller.playIndex(
+                            controller.currentIndex.value,
+                            forceReloadStream: true,
+                          ),
                           child: const Text('重试播放'),
                         ),
                       ],
@@ -294,18 +335,18 @@ class _StoryFeedSlide extends StatelessWidget {
                       color: Colors.black54,
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.fast_forward_rounded,
                           color: Color(0xFFFF6699),
                           size: 18,
                         ),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(
-                          '2.0x 倍速播放中',
-                          style: TextStyle(
+                          '${controller.longPressSpeed.value}x 倍速播放中',
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
@@ -317,7 +358,7 @@ class _StoryFeedSlide extends StatelessWidget {
                 );
               }
 
-              if (controller.isBuffering.value) {
+              if (controller.isBuffering.value && !controller.isPlaying.value) {
                 return const Center(
                   child: CircularProgressIndicator(
                     color: Colors.white70,
@@ -326,7 +367,7 @@ class _StoryFeedSlide extends StatelessWidget {
                 );
               }
 
-              if (!controller.isPlaying.value) {
+              if (!controller.isPlaying.value && !controller.isBuffering.value) {
                 return const Center(
                   child: Icon(
                     Icons.play_arrow_rounded,
@@ -339,14 +380,221 @@ class _StoryFeedSlide extends StatelessWidget {
               return const SizedBox.shrink();
             }),
 
-          // 沉浸式互动浮层
-          StoryVideoOverlay(
-            controller: controller,
-            item: item,
-            isActive: isActive,
-          ),
+          // 沉浸式互动浮层（清屏模式下自动隐藏）
+          Obx(() {
+            if (controller.cleanMode.value) {
+              return const SizedBox.shrink();
+            }
+            return StoryVideoOverlay(
+              controller: controller,
+              item: item,
+              isActive: isActive,
+            );
+          }),
         ],
       ),
+    );
+  }
+}
+
+class _StorySettingsSheet extends StatelessWidget {
+  const _StorySettingsSheet({required this.controller});
+
+  final StoryFeedController controller;
+
+  static const _speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+  static const _longPressSpeeds = [1.5, 2.0, 2.5, 3.0];
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomPadding),
+        child: Obx(
+          () => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const Text(
+                '刷视频专属设置',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  '播完自动下一条',
+                  style: TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                subtitle: const Text(
+                  '关闭后将单集循环播放',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                value: controller.autoNext.value,
+                onChanged: controller.setAutoNext,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  '清屏模式',
+                  style: TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                subtitle: const Text(
+                  '隐藏标题、进度条与右侧互动按钮',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                value: controller.cleanMode.value,
+                onChanged: controller.setCleanMode,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  '静音播放',
+                  style: TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                value: controller.isMuted.value,
+                onChanged: controller.setMuted,
+              ),
+
+              const SizedBox(height: 10),
+              const Text(
+                '画面填充模式',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildChoice(
+                    label: '智能适配',
+                    selected: controller.fitMode.value == 0,
+                    onTap: () => controller.setFitMode(0),
+                  ),
+                  _buildChoice(
+                    label: '全部铺满',
+                    selected: controller.fitMode.value == 1,
+                    onTap: () => controller.setFitMode(1),
+                  ),
+                  _buildChoice(
+                    label: '完整显示',
+                    selected: controller.fitMode.value == 2,
+                    onTap: () => controller.setFitMode(2),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 14),
+              const Text(
+                '默认播放倍速',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _speeds
+                    .map(
+                      (s) => _buildChoice(
+                        label: '${s}x',
+                        selected: controller.defaultSpeed.value == s,
+                        onTap: () => controller.setDefaultSpeed(s),
+                      ),
+                    )
+                    .toList(),
+              ),
+
+              const SizedBox(height: 14),
+              const Text(
+                '长按快进倍速',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _longPressSpeeds
+                    .map(
+                      (s) => _buildChoice(
+                        label: '${s}x',
+                        selected: controller.longPressSpeed.value == s,
+                        onTap: () => controller.setLongPressSpeed(s),
+                      ),
+                    )
+                    .toList(),
+              ),
+
+              const SizedBox(height: 14),
+              const Text(
+                '优先画质上限',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildChoice(
+                    label: '720P 流畅',
+                    selected: controller.maxQuality.value == 64,
+                    onTap: () => controller.setMaxQuality(64),
+                  ),
+                  _buildChoice(
+                    label: '1080P 高清',
+                    selected: controller.maxQuality.value == 80,
+                    onTap: () => controller.setMaxQuality(80),
+                  ),
+                  _buildChoice(
+                    label: '最高画质',
+                    selected: controller.maxQuality.value == 120,
+                    onTap: () => controller.setMaxQuality(120),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChoice({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          color: selected ? Colors.white : Colors.white70,
+          fontSize: 13,
+        ),
+      ),
+      selected: selected,
+      selectedColor: const Color(0xFFFF6699),
+      backgroundColor: Colors.white12,
+      side: BorderSide.none,
+      onSelected: (_) => onTap(),
     );
   }
 }
