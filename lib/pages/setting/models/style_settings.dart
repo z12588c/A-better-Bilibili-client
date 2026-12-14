@@ -1,3 +1,5 @@
+import 'package:PiliPlus/common/widgets/liquid_glass.dart';
+
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -154,6 +156,18 @@ List<SettingsModel> get styleSettings => [
     defaultVal: true,
     onChanged: (value) => GlobalData().showMedal = value,
   ),
+  SwitchModel(
+    leading: const Icon(Icons.blur_on_outlined),
+    title: '液态玻璃外观 (Liquid Glass)',
+    subtitle: '全局半透明毛玻璃导航栏、弥散光晕背景与高光边框，默认关闭，实时生效',
+    setKey: LiquidGlass.storageKey,
+    defaultVal: false,
+    onChanged: (value) {
+      LiquidGlass.setEnabled(value);
+      Get.updateMyAppTheme();
+    },
+  ),
+
   SwitchModel(
     title: '展示头像/评论/动态装饰',
     leading: const Icon(MdiIcons.stickerCircleOutline),
