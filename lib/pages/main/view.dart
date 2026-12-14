@@ -1,3 +1,4 @@
+```dart
 import 'dart:io';
 
 import 'package:PiliPlus/common/style.dart';
@@ -208,7 +209,7 @@ class _MainAppState extends PopScopeState<MainApp>
       }
 
       if (_mainController.hideBottomBar) {
-        if (_[invalid URL]Offset case final barOffset?) {
+        if (_mainController.barOffset case final barOffset?) {
           return Obx(
             () => FractionalTranslation(
               translation: Offset(
@@ -245,7 +246,7 @@ class _MainAppState extends PopScopeState<MainApp>
             removeRight: true,
             child: Obx(
               () => DrawerTheme(
-                [invalid URL] DrawerThemeData(
+                data: DrawerThemeData(
                   width:
                       (_mainController.hideSideBarLabel ? 80 : 130) +
                       _padding.left,
@@ -310,7 +311,7 @@ class _MainAppState extends PopScopeState<MainApp>
     }
     return Container(
       width: 80,
-      margin: .only(top: 12 + _[invalid URL], left: _padding.left),
+      margin: .only(top: 12 + _padding.top, left: _padding.left),
       child: userAndSearchVertical(),
     );
   }
@@ -323,13 +324,13 @@ class _MainAppState extends PopScopeState<MainApp>
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
         scrollDirection: _mainController.useBottomNav ? .horizontal : .vertical,
-        children: _mainController.navigationBars.map((i) => [invalid URL]).toList(),
+        children: _mainController.navigationBars.map((i) => i.page).toList(),
       );
     } else {
       child = PageView(
         controller: _mainController.controller,
         physics: const NeverScrollableScrollPhysics(),
-        children: _[invalid URL]((i) => [invalid URL]).toList(),
+        children: _mainController.navigationBars.map((i) => i.page).toList(),
       );
     }
 
@@ -375,7 +376,7 @@ class _MainAppState extends PopScopeState<MainApp>
                 ),
                 child: _sideBar(),
               );
-        padding = .only(top: _[invalid URL], right: _padding.right);
+        padding = .only(top: _padding.top, right: _padding.right);
       }
 
       Widget layout = MainLayout(
@@ -387,7 +388,7 @@ class _MainAppState extends PopScopeState<MainApp>
       if (glass) {
         return LiquidGlassBackground(
           child: Theme(
-            [invalid URL] Theme.of(context).copyWith(
+            data: Theme.of(context).copyWith(
               scaffoldBackgroundColor: Colors.transparent,
             ),
             child: Material(
@@ -446,7 +447,7 @@ class _MainAppState extends PopScopeState<MainApp>
         IconButton(
           tooltip: '搜索',
           icon: const Icon(
-            [invalid URL]_outlined,
+            Icons.search_outlined,
             semanticLabel: '搜索',
           ),
           onPressed: () => Get.toNamed('/search'),
@@ -463,3 +464,4 @@ class _MainAppState extends PopScopeState<MainApp>
     );
   }
 }
+```
