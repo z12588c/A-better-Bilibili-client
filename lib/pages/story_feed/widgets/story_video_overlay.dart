@@ -1,3 +1,4 @@
+
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/pages/story_feed/controller.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
@@ -26,6 +27,101 @@ class StoryVideoOverlay extends StatefulWidget {
 class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
   bool _isDragging = false;
   double _dragValue = 0;
+
+  void _openDislikeSheet(BuildContext context) {
+    final ctr = widget.controller;
+    final item = widget.item;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A1E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.not_interested_rounded,
+                    color: Colors.white,
+                  ),
+                  title: const Text(
+                    '不感兴趣',
+                    style: TextStyle(color: Colors.white, fontSize: 15),
+                  ),
+                  subtitle: const Text(
+                    '跳过当前视频并通知 B 站减少此类推荐',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    ctr.dislikeItem(item);
+                  },
+                ),
+                if (item.ownerMid != null)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.person_off_outlined,
+                      color: Colors.redAccent,
+                    ),
+                    title: Text(
+                      '屏蔽 UP 主：${item.ownerName.isEmpty ? '该作者' : item.ownerName}',
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 15,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      '不再在刷视频流中出现该 UP 主的视频',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      ctr.blockAuthor(item);
+                    },
+                  ),
+                Obx(() {
+                  final blockedCount = ctr.blockedMids.length;
+                  if (blockedCount == 0) return const SizedBox.shrink();
+                  return ListTile(
+                    leading: const Icon(
+                      Icons.restore_rounded,
+                      color: Colors.white70,
+                    ),
+                    title: Text(
+                      '清空已屏蔽的 UP 主（共 $blockedCount 位）',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      ctr.clearBlockedAuthors();
+                    },
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,8 +161,8 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
             right: 12,
             bottom: 42 + bottomPadding,
             child: Obx(() {
-              // 依赖 interactionVersion 触发当前卡片状态更新
               ctr.interactionVersion.value;
+              final commentsOpen = ctr.showSplitComments.value;
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -75,7 +171,7 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
                     onTapAvatar: () => ctr.openMemberSpace(item),
                     onTapFollow: () => ctr.toggleFollow(item),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   _ActionIcon(
                     icon: item.isLiked
                         ? Icons.thumb_up_rounded
@@ -87,7 +183,7 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
                     onTap: () => ctr.toggleLike(item),
                     onLongPress: () => ctr.tripleAction(item),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                   _ActionIcon(
                     icon: item.isCoined
                         ? Icons.monetization_on_rounded
@@ -96,19 +192,30 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
                     color: item.isCoined ? const Color(0xFFFF6699) : Colors.white,
                     onTap: () => ctr.coinOne(item),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                   _ActionIcon(
-                    icon: Icons.mode_comment_outlined,
-                    label: item.replyCount > 0 ? NumUtils.numFormat(item.replyCount) : '评论',
-                    onTap: () => ctr.openComments(item),
+                    icon: commentsOpen
+                        ? Icons.mode_comment_rounded
+                        : Icons.mode_comment_outlined,
+                    label: item.replyCount > 0
+                        ? NumUtils.numFormat(item.replyCount)
+                        : '评论',
+                    color: commentsOpen ? const Color(0xFFFF6699) : Colors.white,
+                    onTap: ctr.toggleSplitComments,
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
+                  _ActionIcon(
+                    icon: Icons.not_interested_rounded,
+                    label: '屏蔽',
+                    onTap: () => _openDislikeSheet(context),
+                  ),
+                  const SizedBox(height: 14),
                   _ActionIcon(
                     icon: Icons.open_in_full_rounded,
                     label: '详情',
                     onTap: () => ctr.openFullVideoPage(item),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                   _ActionIcon(
                     icon: Icons.share_outlined,
                     label: '分享',
@@ -262,9 +369,9 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
                         thumbColor: Colors.white,
                       ),
                       child: Slider(
-                        value: value,
                         min: 0,
                         max: maxMs,
+                        value: value,
                         onChangeStart: (v) {
                           setState(() {
                             _isDragging = true;
@@ -272,14 +379,10 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
                           });
                         },
                         onChanged: (v) {
-                          setState(() {
-                            _dragValue = v;
-                          });
+                          setState(() => _dragValue = v);
                         },
                         onChangeEnd: (v) {
-                          setState(() {
-                            _isDragging = false;
-                          });
+                          setState(() => _isDragging = false);
                           ctr.seekTo(Duration(milliseconds: v.round()));
                         },
                       ),
@@ -308,29 +411,42 @@ class _AvatarFollowButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 50,
-      height: 58,
+      width: 48,
+      height: 56,
       child: Stack(
         alignment: Alignment.topCenter,
         children: [
           GestureDetector(
             onTap: onTapAvatar,
             child: Container(
-              decoration: BoxDecoration(
+              width: 46,
+              height: 46,
+              padding: const EdgeInsets.all(1.5),
+              decoration: const BoxDecoration(
+                color: Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 1.5),
               ),
               child: ClipOval(
-                child: NetworkImgLayer(
-                  src: item.ownerFace,
-                  width: 44,
-                  height: 44,
-                  type: .avatar,
-                ),
+                child: (item.ownerFace != null && item.ownerFace!.isNotEmpty)
+                    ? NetworkImgLayer(
+                        src: item.ownerFace,
+                        width: 44,
+                        height: 44,
+                        type: .avatar,
+                      )
+                    : Container(
+                        color: const Color(0xFF333333),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.person,
+                          color: Colors.white70,
+                          size: 24,
+                        ),
+                      ),
               ),
             ),
           ),
-          if (item.ownerMid != null)
+          if (!item.isFollowed && item.ownerMid != null)
             Positioned(
               bottom: 0,
               child: GestureDetector(
@@ -338,17 +454,14 @@ class _AvatarFollowButton extends StatelessWidget {
                 child: Container(
                   width: 22,
                   height: 22,
-                  decoration: BoxDecoration(
-                    color: item.isFollowed
-                        ? Colors.white24
-                        : const Color(0xFFFF6699),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFFF6699),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1),
                   ),
-                  child: Icon(
-                    item.isFollowed ? Icons.check : Icons.add,
+                  child: const Icon(
+                    Icons.add,
                     color: Colors.white,
-                    size: 14,
+                    size: 16,
                   ),
                 ),
               ),
@@ -385,8 +498,8 @@ class _ActionIcon extends StatelessWidget {
         children: [
           Icon(
             icon,
-            size: 30,
             color: color,
+            size: 28,
             shadows: const [
               Shadow(color: Colors.black54, blurRadius: 6),
             ],
@@ -396,7 +509,8 @@ class _ActionIcon extends StatelessWidget {
             label,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 12,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
               shadows: [
                 Shadow(color: Colors.black54, blurRadius: 4),
               ],
