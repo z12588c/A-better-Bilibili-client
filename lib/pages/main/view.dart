@@ -417,6 +417,14 @@ class _MainAppState extends PopScopeState<MainApp>
           ),
           onPressed: () => Get.toNamed('/search'),
         ),
+        IconButton(
+          tooltip: '刷视频',
+          icon: const Icon(
+            Icons.amp_stories_outlined,
+            semanticLabel: '刷视频',
+          ),
+          onPressed: () => Get.toNamed('/storyFeed'),
+        ),
       ],
     );
   }
