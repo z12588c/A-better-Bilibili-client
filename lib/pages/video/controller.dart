@@ -1,3 +1,4 @@
+```dart
 import 'dart:async';
 import 'dart:convert' show utf8, jsonDecode;
 import 'dart:io' show Platform, File;
@@ -62,6 +63,7 @@ import 'package:PiliPlus/utils/reply_scheme_helper.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
+import 'package:PiliPlus/utils/subtitle_translator.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
@@ -1118,6 +1120,146 @@ class VideoDetailController extends GetxController
     vttSubtitlesIndex.value = index;
   }
 
+  final RxBool isTranslatingSubtitle = false.obs;
+
+  Future<String?> _ensureVttText(int zeroBasedIndex) async {
+    if (zeroBasedIndex < 0 || zeroBasedIndex >= subtitles.length) return null;
+    var cached = vttSubtitles[zeroBasedIndex];
+    if (cached == null) {
+      final rawSub = subtitles[zeroBasedIndex];
+      if (rawSub is LocalSubtitle) {
+        cached = await loadFileSubtitle(
+          path: rawSub.path,
+          fileName: PathUtils.subtitleExt,
+        );
+      } else if (rawSub.subtitleUrl != null && rawSub.subtitleUrl!.isNotEmpty) {
+        final result = await VideoHttp.getSubtitles(rawSub.subtitleUrl!);
+        if (!isClosed && result != null) {
+          cached = (isData: true, id: result);
+          vttSubtitles[zeroBasedIndex] = cached;
+        }
+      }
+    }
+    if (cached == null) return null;
+    if (cached.isData) return cached.id;
+    try {
+      return await File(cached.id).readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 一键生成并切换到双语字幕：
+  /// 1. 若视频同时自带中文与外语字幕，直接本地时间轴合并（0 延迟）；
+  /// 2. 否则调用 Google 翻译或自定义 AI 接口批量翻译当前字幕为双语 VTT。
+  Future<void> translateCurrentSubtitleToBilingual() async {
+    if (isTranslatingSubtitle.value) {
+      SmartDialog.showToast('正在翻译字幕，请稍候...');
+      return;
+    }
+    if (subtitles.isEmpty) {
+      SmartDialog.showToast('当前视频没有可用的 CC/AI 字幕');
+      return;
+    }
+
+    // 选择源字幕轨：优先当前已选轨道，否则优先选外语轨道
+    var srcIdx = vttSubtitlesIndex.value > 0 ? vttSubtitlesIndex.value - 1 : -1;
+    if (srcIdx < 0 || srcIdx >= subtitles.length || subtitles[srcIdx].lan.endsWith('-bilingual')) {
+      srcIdx = subtitles.indexWhere(
+        (s) => !s.lan.contains('zh') && !s.lan.endsWith('-bilingual'),
+      );
+      if (srcIdx == -1) {
+        srcIdx = subtitles.indexWhere((s) => !s.lan.endsWith('-bilingual'));
+      }
+    }
+    if (srcIdx < 0 || srcIdx >= subtitles.length) return;
+
+    final srcSub = subtitles[srcIdx];
+    final targetLan = '${srcSub.lan}-bilingual';
+    final existingIdx = subtitles.indexWhere((s) => s.lan == targetLan);
+    if (existingIdx != -1) {
+      await setSubtitle(existingIdx + 1);
+      SmartDialog.showToast('已切换到双语字幕');
+      return;
+    }
+
+    isTranslatingSubtitle.value = true;
+    try {
+      // 优先检测：目标语言是中文且视频本身同时自带中文+外语字幕时，直接本地零延迟合并
+      final zhIdx = subtitles.indexWhere(
+        (s) => s.lan.contains('zh') && !s.lan.endsWith('-bilingual'),
+      );
+      final foreignIdx = subtitles.indexWhere(
+        (s) => !s.lan.contains('zh') && !s.lan.endsWith('-bilingual'),
+      );
+
+      String? bilingualVtt;
+      String label;
+
+      if (SubtitleTranslator.targetLang.startsWith('zh') &&
+          zhIdx != -1 &&
+          foreignIdx != -1) {
+        SmartDialog.showToast('检测到中/外双轨，正在本地合并双语字幕...');
+        final pair = await Future.wait([
+          _ensureVttText(foreignIdx),
+          _ensureVttText(zhIdx),
+        ]);
+        if (isClosed) return;
+        final foreignVtt = pair[0];
+        final zhVtt = pair[1];
+        if (foreignVtt != null && zhVtt != null) {
+          bilingualVtt = SubtitleTranslator.mergeTwoVtt(
+            foreignVtt: foreignVtt,
+            translatedVtt: zhVtt,
+          );
+          label = '双语 · ${subtitles[foreignIdx].lanDoc ?? subtitles[foreignIdx].lan}';
+        } else {
+          label = '双语 · ${srcSub.lanDoc ?? srcSub.lan}';
+        }
+      } else {
+        label = '双语 · ${srcSub.lanDoc ?? srcSub.lan}';
+      }
+
+      if (bilingualVtt == null) {
+        final rawVtt = await _ensureVttText(srcIdx);
+        if (isClosed) return;
+        if (rawVtt == null || rawVtt.trim().isEmpty) {
+          SmartDialog.showToast('获取原字幕内容失败');
+          return;
+        }
+        SmartDialog.showToast('开始翻译字幕（${SubtitleTranslator.targetLangLabel}）...');
+        bilingualVtt = await SubtitleTranslator.translateVttToBilingual(
+          rawVtt,
+          onProgress: (done, total) {
+            if (!isClosed && (done == 1 || done == total || done % 3 == 0)) {
+              SmartDialog.showToast('正在翻译字幕 ($done/$total)...');
+            }
+          },
+        );
+      }
+
+      if (isClosed) return;
+      final newIdx = subtitles.length;
+      vttSubtitles[newIdx] = (isData: true, id: bilingualVtt);
+      subtitles.add(
+        Subtitle(
+          id: null,
+          lan: targetLan,
+          lanDoc: label,
+        ),
+      );
+      await setSubtitle(newIdx + 1);
+      SmartDialog.showToast('双语字幕已开启');
+    } catch (e) {
+      if (!isClosed) {
+        SmartDialog.showToast('双语翻译失败：$e');
+      }
+    } finally {
+      isTranslatingSubtitle.value = false;
+    }
+  }
+
+
   // interactive video
   int? graphVersion;
   EdgeInfoData? steinEdgeInfo;
@@ -1641,3 +1783,4 @@ class VideoDetailController extends GetxController
     }
   }
 }
+```
