@@ -1,4 +1,6 @@
+```dart
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/pages/story_feed/controller.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
@@ -8,7 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 独立竖屏刷视频页面（类似 B 站故事模式）。
+/// 独立竖屏刷视频页面（双播放器秒开 + 专属设置 + 液态玻璃联动）。
 /// 路由：`/storyFeed`，不修改任何原有页面逻辑。
 class StoryFeedPage extends StatefulWidget {
   const StoryFeedPage({super.key});
@@ -61,7 +63,9 @@ class _StoryFeedPageState extends State<StoryFeedPage>
   void _openSettingsSheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1A1A1E),
+      backgroundColor: LiquidGlass.isEnabled
+          ? Colors.transparent
+          : const Color(0xFF1A1A1E),
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -270,7 +274,7 @@ class _StoryFeedSlide extends StatelessWidget {
               );
             }),
 
-          // 视频纹理层（仅当前激活页挂载）
+          // 视频纹理层（仅当前激活页挂载，切换时配合 ValueKey 瞬切双槽位）
           if (isActive)
             Obx(() {
               final vc = controller.videoController.value;
@@ -279,7 +283,10 @@ class _StoryFeedSlide extends StatelessWidget {
               return FittedBox(
                 fit: fit,
                 clipBehavior: Clip.hardEdge,
-                child: SimpleVideo(controller: vc),
+                child: SimpleVideo(
+                  key: ValueKey(vc),
+                  controller: vc,
+                ),
               );
             }),
 
@@ -409,7 +416,7 @@ class _StorySettingsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
-    return SafeArea(
+    final body = SafeArea(
       top: false,
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomPadding),
@@ -575,6 +582,16 @@ class _StorySettingsSheet extends StatelessWidget {
         ),
       ),
     );
+
+    if (LiquidGlass.isEnabled) {
+      return LiquidGlassContainer(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        darkSurface: true,
+        blur: 24,
+        child: body,
+      );
+    }
+    return body;
   }
 
   Widget _buildChoice({
@@ -598,3 +615,4 @@ class _StorySettingsSheet extends StatelessWidget {
     );
   }
 }
+```
