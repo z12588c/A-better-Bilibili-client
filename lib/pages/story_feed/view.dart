@@ -27,6 +27,7 @@ class _StoryFeedPageState extends State<StoryFeedPage>
     with RouteAware, RouteAwareMixin {
   late final StoryFeedController _controller;
   final FocusNode _focusNode = FocusNode();
+  final GlobalKey _videoStageKey = GlobalKey();
 
   @override
   void initState() {
@@ -267,46 +268,51 @@ class _StoryFeedPageState extends State<StoryFeedPage>
               backgroundColor: Colors.black,
               body: LayoutBuilder(
                 builder: (context, constraints) {
-                  final videoStage = _buildVideoStage(topPadding);
-                  if (!commentsOpen || current == null) {
-                    return videoStage;
-                  }
-
+                  // 使用 GlobalKey + 固定父级容器结构，开关分屏评论或旋转屏幕时
+                  // PageView 与播放器纹理绝对不会重建或回跳到第 1 条视频。
+                  final videoStage = KeyedSubtree(
+                    key: _videoStageKey,
+                    child: _buildVideoStage(topPadding),
+                  );
+                  final showPanel = commentsOpen && current != null;
                   final isLandscape = constraints.maxWidth >= 680;
+
                   if (isLandscape) {
                     final panelWidth = (constraints.maxWidth * 0.38)
                         .clamp(320.0, 440.0);
                     return Row(
                       children: [
                         Expanded(child: videoStage),
-                        SizedBox(
-                          width: panelWidth,
-                          child: StorySplitReplyPanel(
-                            key: ValueKey(current.aid),
-                            oid: current.aid,
-                            upMid: current.ownerMid,
-                            isLandscape: true,
-                            onClose: _controller.closeSplitComments,
+                        if (showPanel)
+                          SizedBox(
+                            width: panelWidth,
+                            child: StorySplitReplyPanel(
+                              key: ValueKey(current.aid),
+                              oid: current.aid,
+                              upMid: current.ownerMid,
+                              isLandscape: true,
+                              onClose: _controller.closeSplitComments,
+                            ),
                           ),
-                        ),
                       ],
                     );
                   }
 
-                  // 手机竖屏：上方视频继续播，下方 60% 分屏评论
+                  // 手机竖屏：始终保持 Column 结构，打开评论时上方 40% 继续播、下方 60% 分屏评论
                   return Column(
                     children: [
                       Expanded(flex: 4, child: videoStage),
-                      Expanded(
-                        flex: 6,
-                        child: StorySplitReplyPanel(
-                          key: ValueKey(current.aid),
-                          oid: current.aid,
-                          upMid: current.ownerMid,
-                          isLandscape: false,
-                          onClose: _controller.closeSplitComments,
+                      if (showPanel)
+                        Expanded(
+                          flex: 6,
+                          child: StorySplitReplyPanel(
+                            key: ValueKey(current.aid),
+                            oid: current.aid,
+                            upMid: current.ownerMid,
+                            isLandscape: false,
+                            onClose: _controller.closeSplitComments,
+                          ),
                         ),
-                      ),
                     ],
                   );
                 },
