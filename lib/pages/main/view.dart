@@ -1,4 +1,4 @@
-```dart
+
 import 'dart:io';
 
 import 'package:PiliPlus/common/style.dart';
@@ -464,4 +464,3 @@ class _MainAppState extends PopScopeState<MainApp>
     );
   }
 }
-```
