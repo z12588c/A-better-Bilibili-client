@@ -1,3 +1,4 @@
+```dart
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -64,6 +65,7 @@ import 'package:PiliPlus/utils/ios/pip_helper.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/subtitle_translator.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -681,6 +683,58 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                       ),
                     );
                   }),
+                  const PopupMenuDivider(height: 8),
+                  PopupMenuItem<int>(
+                    value: -100,
+                    height: 36,
+                    onTap: videoDetailController
+                        .translateCurrentSubtitleToBilingual,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.translate_rounded,
+                          size: 16,
+                          color: Colors.lightBlueAccent,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          videoDetailController.isTranslatingSubtitle.value
+                              ? '正在翻译双语字幕...'
+                              : '翻译双语字幕',
+                          style: const TextStyle(
+                            color: Colors.lightBlueAccent,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<int>(
+                    value: -101,
+                    height: 35,
+                    onTap: () =>
+                        SubtitleTranslator.showSettingsDialog(context),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.tune_rounded,
+                          size: 15,
+                          color: Colors.white70,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          '双语翻译设置',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ];
               },
               child: SizedBox(
@@ -2370,3 +2424,4 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     );
   }
 }
+```
