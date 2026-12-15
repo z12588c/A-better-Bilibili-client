@@ -1,3 +1,4 @@
+
 import 'dart:ui';
 
 import 'package:PiliPlus/utils/storage.dart';
@@ -92,6 +93,10 @@ abstract final class LiquidGlass {
       navigationBarTheme: theme.navigationBarTheme.copyWith(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
+      ),
+      bottomNavigationBarTheme: theme.bottomNavigationBarTheme.copyWith(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
       ),
     );
   }
