@@ -1,9 +1,11 @@
+
 import 'dart:io';
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/widgets/back_detector.dart';
 import 'package:PiliPlus/common/widgets/custom_toast.dart';
+import 'package:PiliPlus/common/widgets/jelly_mode.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/common/widgets/scale_app.dart';
 import 'package:PiliPlus/common/widgets/scroll_behavior.dart';
@@ -350,6 +352,7 @@ class MyApp extends StatelessWidget {
         child: child!,
       );
     }
+    child = JellyAppWrapper(child: child);
     if (PlatformUtils.isDesktop) {
       return BackDetector(
         onBack: _onBack,
