@@ -1,5 +1,6 @@
 
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/jelly_mode.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
@@ -172,6 +173,9 @@ abstract final class ThemeUtils {
         : theme;
     if (LiquidGlass.isEnabled) {
       result = LiquidGlass.applyToTheme(result);
+    }
+    if (JellyMode.isEnabled) {
+      result = JellyMode.applyToTheme(result);
     }
     return result;
   }
