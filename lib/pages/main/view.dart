@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/floating_navigation_bar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/jelly_mode.dart';
 import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 import 'package:PiliPlus/common/widgets/main_layout.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
@@ -150,12 +151,14 @@ class _MainAppState extends PopScopeState<MainApp>
     }
   }
 
-  Widget? get _bottomNav {
+  Widget? _buildBottomNav({required bool glass, required bool jelly}) {
     Widget? bottomNav;
     if (_mainController.navigationBars.length > 1) {
       if (_mainController.floatingNavBar) {
         bottomNav = Obx(
           () => FloatingNavigationBar(
+            bottomPadding: glass ? 0.0 : 8.0,
+            backgroundColor: glass ? Colors.transparent : null,
             onDestinationSelected: _mainController.setIndex,
             selectedIndex: _mainController.selectedIndex.value,
             destinations: _mainController.navigationBars
@@ -169,6 +172,21 @@ class _MainAppState extends PopScopeState<MainApp>
                 .toList(),
           ),
         );
+        if (glass) {
+          bottomNav = Padding(
+            padding: EdgeInsets.only(bottom: _padding.bottom + 8.0),
+            child: LiquidGlassContainer(
+              blur: 22,
+              borderRadius: const BorderRadius.all(Radius.circular(32)),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                removeBottom: true,
+                child: bottomNav,
+              ),
+            ),
+          );
+        }
       } else if (_mainController.enableMYBar) {
         bottomNav = Obx(
           () => NavigationBar(
@@ -186,6 +204,15 @@ class _MainAppState extends PopScopeState<MainApp>
                 .toList(),
           ),
         );
+        if (glass) {
+          bottomNav = LiquidGlassContainer(
+            blur: 22,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(24),
+            ),
+            child: bottomNav,
+          );
+        }
       } else {
         bottomNav = Obx(
           () => BottomNavigationBar(
@@ -204,6 +231,27 @@ class _MainAppState extends PopScopeState<MainApp>
                   ),
                 )
                 .toList(),
+          ),
+        );
+        if (glass) {
+          bottomNav = LiquidGlassContainer(
+            blur: 22,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(24),
+            ),
+            child: bottomNav,
+          );
+        }
+      }
+
+      if (jelly) {
+        final inner = bottomNav;
+        bottomNav = Obx(
+          () => JellyBounceBox(
+            triggerValue: _mainController.selectedIndex.value,
+            decorateSurface: !glass && !_mainController.floatingNavBar,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+            child: inner,
           ),
         );
       }
@@ -336,26 +384,18 @@ class _MainAppState extends PopScopeState<MainApp>
 
     Widget root = Obx(() {
       final glass = LiquidGlass.enabled.value;
+      final jelly = JellyMode.enabled.value;
       Widget? sideBar;
       Widget? bottomNav;
       final EdgeInsets padding;
       if (_mainController.useBottomNav) {
-        bottomNav = _bottomNav;
+        bottomNav = _buildBottomNav(glass: glass, jelly: jelly);
         if (bottomNav != null) {
           bottomNav = MediaQuery.removePadding(
             context: context,
             removeTop: true,
             child: bottomNav,
           );
-          if (glass) {
-            bottomNav = LiquidGlassContainer(
-              blur: 22,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24),
-              ),
-              child: bottomNav,
-            );
-          }
         }
         padding = _padding.copyWith(bottom: 0);
       } else {
@@ -376,6 +416,17 @@ class _MainAppState extends PopScopeState<MainApp>
                 ),
                 child: _sideBar(),
               );
+        if (jelly) {
+          final innerSide = sideBar;
+          sideBar = Obx(
+            () => JellyBounceBox(
+              triggerValue: _mainController.selectedIndex.value,
+              decorateSurface: !glass,
+              borderRadius: BorderRadius.circular(24),
+              child: innerSide,
+            ),
+          );
+        }
         padding = .only(top: _padding.top, right: _padding.right);
       }
 
