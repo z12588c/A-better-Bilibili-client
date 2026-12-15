@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 
 import 'dart:io';
 import 'dart:math' as math;
@@ -9,6 +8,8 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/emote_tooltip_builder.dart'
     show enableEmoteTooltip;
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/common/widgets/jelly_mode.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass.dart';
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
 import 'package:PiliPlus/common/widgets/scale_app.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
@@ -156,18 +157,6 @@ List<SettingsModel> get styleSettings => [
     defaultVal: true,
     onChanged: (value) => GlobalData().showMedal = value,
   ),
-  SwitchModel(
-    leading: const Icon(Icons.blur_on_outlined),
-    title: '液态玻璃外观 (Liquid Glass)',
-    subtitle: '全局半透明毛玻璃导航栏、弥散光晕背景与高光边框，默认关闭，实时生效',
-    setKey: LiquidGlass.storageKey,
-    defaultVal: false,
-    onChanged: (value) {
-      LiquidGlass.setEnabled(value);
-      Get.updateMyAppTheme();
-    },
-  ),
-
   SwitchModel(
     title: '展示头像/评论/动态装饰',
     leading: const Icon(MdiIcons.stickerCircleOutline),
@@ -374,6 +363,28 @@ List<SettingsModel> get styleSettings => [
       if (ThemeUtils.isDarkMode || Pref.darkVideoPage) {
         Get.updateMyAppTheme();
       }
+    },
+  ),
+  SwitchModel(
+    leading: const Icon(Icons.blur_on_outlined),
+    title: '液态玻璃外观 (Liquid Glass)',
+    subtitle: '全局半透明毛玻璃导航栏、弥散光晕背景与高光边框，默认关闭，实时生效',
+    setKey: LiquidGlass.storageKey,
+    defaultVal: false,
+    onChanged: (value) {
+      LiquidGlass.setEnabled(value);
+      Get.updateMyAppTheme();
+    },
+  ),
+  SwitchModel(
+    leading: const Icon(Icons.bubble_chart_outlined),
+    title: '果冻模式 (Jelly Mode)',
+    subtitle: '全局 QQ 弹弹物理回弹、触控挤压涟漪、圆润卡片与弹性转场，默认关闭，实时生效',
+    setKey: JellyMode.storageKey,
+    defaultVal: false,
+    onChanged: (value) {
+      JellyMode.setEnabled(value);
+      Get.updateMyAppTheme();
     },
   ),
   NormalModel(
