@@ -208,8 +208,11 @@ class StoryFeedController extends GetxController {
 
   Future<_StoryPlayerSlot?> _createSlot(int slotId) async {
     final opt = <String, String>{
-      'video-sync': Pref.videoSync,
+      // 刷视频场景优先使用 audio 同步 + vo 丢帧，避免双播放器争抢渲染帧导致硬件卡顿
+      'video-sync': 'audio',
+      'framedrop': 'vo',
       if (Platform.isAndroid) 'ao': Pref.audioOutput,
+      if (Platform.isAndroid) 'vd-lavc-threads': '4',
       'cache': 'yes',
       'demuxer-max-bytes': '32MiB',
       'demuxer-readahead-secs': '12',
@@ -526,6 +529,7 @@ class StoryFeedController extends GetxController {
         standby.isPreloaded &&
         standby.boundBvid == item.bvid) {
       final oldSlot = _activeSlot;
+      oldSlot?.player.setProperty('demuxer-readahead-secs', '2');
       await oldSlot?.player.pause();
       if (epoch != _playEpoch || _isDisposed) return;
 
@@ -594,7 +598,11 @@ class StoryFeedController extends GetxController {
       unawaited(_resolveStream(items[nextIndex + 1]));
     }
 
-    unawaited(_preloadIntoStandby(nextIndex, preloadToken));
+    // 延迟 250ms 启动后台预加载，让当前视频独占硬解与带宽完成首帧渲染，避免切流瞬间硬件卡顿
+    Future.delayed(const Duration(milliseconds: 250), () {
+      if (preloadToken != _preloadEpoch || _isDisposed) return;
+      unawaited(_preloadIntoStandby(nextIndex, preloadToken));
+    });
   }
 
   Future<void> _preloadIntoStandby(int targetIndex, int token) async {
