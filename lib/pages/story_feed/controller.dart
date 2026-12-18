@@ -1,6 +1,7 @@
 
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' as ui;
 
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
@@ -9,6 +10,7 @@ import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
+import 'package:PiliPlus/models_new/video/video_shot/data.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
@@ -16,6 +18,7 @@ import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/video_progress_store.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -135,6 +138,41 @@ class StoryFeedController extends GetxController {
 
   final Set<String> _seenBvids = <String>{};
   final Map<String, Future<bool>> _resolvingMap = <String, Future<bool>>{};
+
+  // 全局拖动缩略图预览缓存（遵循设置中的 Pref.showSeekPreview）
+  final Map<String, ui.Image?> previewCache = <String, ui.Image?>{};
+  final Map<String, LoadingState<VideoShotData>> _videoShotMap =
+      <String, LoadingState<VideoShotData>>{};
+  final RxInt previewVersion = 0.obs;
+
+  VideoShotData? getVideoShotData(String bvid) {
+    final state = _videoShotMap[bvid];
+    if (state case Success(:final response)) {
+      return response;
+    }
+    return null;
+  }
+
+  Future<void> ensureVideoShot(StoryFeedItem item) async {
+    if (!Pref.showSeekPreview) return;
+    if (_videoShotMap.containsKey(item.bvid)) return;
+    _videoShotMap[item.bvid] = LoadingState.loading();
+    try {
+      final cid = item.cid ?? await SearchHttp.ab2c(aid: item.aid, bvid: item.bvid);
+      if (cid == null) {
+        _videoShotMap.remove(item.bvid);
+        return;
+      }
+      item.cid = cid;
+      final res = await VideoHttp.videoshot(bvid: item.bvid, cid: cid);
+      _videoShotMap[item.bvid] = res;
+      if (res is Success<VideoShotData>) {
+        previewVersion.value++;
+      }
+    } catch (_) {
+      _videoShotMap.remove(item.bvid);
+    }
+  }
 
   StoryFeedItem? _lastPlayingItem;
   int _freshIdx = 0;
@@ -261,6 +299,13 @@ class StoryFeedController extends GetxController {
       stream.position.listen((pos) {
         if (slot.slotId != _activeSlotId) return;
         position.value = pos;
+        if (slot.boundBvid != null) {
+          VideoProgressStore.set(
+            slot.boundBvid,
+            pos,
+            totalDuration: duration.value,
+          );
+        }
         if (pos > Duration.zero && playError.value != null) {
           playError.value = null;
         }
@@ -292,6 +337,7 @@ class StoryFeedController extends GetxController {
   void _onVideoCompleted() {
     final cur = currentItem;
     if (cur != null) {
+      VideoProgressStore.clear(cur.bvid);
       unawaited(_reportWatchHistory(cur, progressSec: cur.duration));
     }
     if (autoNext.value && currentIndex.value + 1 < items.length) {
@@ -419,8 +465,13 @@ class StoryFeedController extends GetxController {
 
   void onPageChanged(int index) {
     if (index == currentIndex.value) return;
-    // 离开上一条视频前上报其实际观看进度到历史记录
+    // 离开上一条视频前保存全局共享进度并上报历史记录
     if (_lastPlayingItem != null) {
+      VideoProgressStore.set(
+        _lastPlayingItem!.bvid,
+        position.value,
+        totalDuration: duration.value,
+      );
       unawaited(
         _reportWatchHistory(
           _lastPlayingItem!,
@@ -457,14 +508,18 @@ class StoryFeedController extends GetxController {
       }
     }
 
+    final savedPos = forceReloadStream
+        ? Duration.zero
+        : (VideoProgressStore.get(item.bvid) ?? Duration.zero);
+
     playError.value = null;
     currentCid.value = item.cid;
-    position.value = Duration.zero;
+    position.value = savedPos;
     duration.value = Duration(seconds: item.duration);
 
     unawaited(_syncRelation(item));
 
-    // ===== 命中后台预热槽位：0ms 瞬时切换秒播！ =====
+    // ===== 命中后台预热槽位：0ms 瞬时切换秒播，并恢复完整缓冲上限 =====
     final standby = _standbySlot;
     if (!forceReloadStream &&
         standby != null &&
@@ -478,16 +533,24 @@ class StoryFeedController extends GetxController {
       videoController.value = standby.videoController;
       isBuffering.value = false;
 
+      // 从「预加载 10%」恢复为前台正常播放缓冲
+      standby.player.setProperty('demuxer-readahead-secs', '15');
+      standby.player.setProperty('demuxer-max-bytes', '32MiB');
       standby.player.setProperty('mute', isMuted.value ? 'yes' : 'no');
+      if (savedPos > Duration.zero &&
+          (standby.player.state.position - savedPos).abs() >
+              const Duration(seconds: 2)) {
+        await standby.player.seek(savedPos);
+      }
       await standby.player.setRate(defaultSpeed.value);
       await standby.player.play();
 
-      unawaited(_reportWatchHistory(item, progressSec: 1));
+      unawaited(_reportWatchHistory(item, progressSec: savedPos.inSeconds > 0 ? savedPos.inSeconds : 1));
       _schedulePreload(index + 1);
       return;
     }
 
-    // ===== 未命中预热槽位（首次进入或快速连滑）：当前槽位即时拉流播放 =====
+    // ===== 未命中预热槽位（首次进入或划走后重回）：按全局共享进度断点续播 =====
     isBuffering.value = true;
     await _activeSlot?.player.pause();
     if (epoch != _playEpoch || _isDisposed) return;
@@ -508,12 +571,17 @@ class StoryFeedController extends GetxController {
       ..isPreloaded = true;
 
     final mediaUri = _buildMediaUri(item.videoUrl!, item.audioUrl);
+    active.player.setProperty('demuxer-readahead-secs', '15');
+    active.player.setProperty('demuxer-max-bytes', '32MiB');
     active.player.setProperty('mute', isMuted.value ? 'yes' : 'no');
-    await active.player.open(Media(mediaUri), play: true);
+    await active.player.open(
+      Media(mediaUri, start: savedPos > Duration.zero ? savedPos : null),
+      play: true,
+    );
     if (epoch != _playEpoch || _isDisposed) return;
 
     await active.player.setRate(defaultSpeed.value);
-    unawaited(_reportWatchHistory(item, progressSec: 1));
+    unawaited(_reportWatchHistory(item, progressSec: savedPos.inSeconds > 0 ? savedPos.inSeconds : 1));
 
     _schedulePreload(index + 1);
   }
@@ -557,8 +625,23 @@ class StoryFeedController extends GetxController {
       ..boundBvid = item.bvid
       ..isPreloaded = false;
 
+    // 下一条预热槽位只缓冲约 10% 时长（最少 2s，最多 12s，体积上限 4MiB），避免浪费流量
+    final preloadSecs = item.duration > 0
+        ? (item.duration * 0.10).round().clamp(2, 12)
+        : 3;
+    final resumePos = VideoProgressStore.get(item.bvid);
+    standby.player.setProperty('demuxer-readahead-secs', '$preloadSecs');
+    standby.player.setProperty('demuxer-max-bytes', '4MiB');
     standby.player.setProperty('mute', 'yes');
-    await standby.player.open(Media(mediaUri), play: false);
+    await standby.player.open(
+      Media(
+        mediaUri,
+        start: (resumePos != null && resumePos > Duration.zero)
+            ? resumePos
+            : null,
+      ),
+      play: false,
+    );
     if (token != _preloadEpoch ||
         _isDisposed ||
         standby.slotId == _activeSlotId) {
@@ -879,6 +962,14 @@ class StoryFeedController extends GetxController {
   Future<void> seekTo(Duration target) async {
     await _player?.seek(target);
     position.value = target;
+    final cur = currentItem;
+    if (cur != null) {
+      VideoProgressStore.set(
+        cur.bvid,
+        target,
+        totalDuration: duration.value,
+      );
+    }
   }
 
   Future<void> startLongPressSpeed() async {
@@ -1010,7 +1101,7 @@ class StoryFeedController extends GetxController {
       cid: cid,
       cover: item.cover,
       title: item.title,
-      progress: position.value.inMilliseconds,
+      progress: (VideoProgressStore.get(item.bvid) ?? position.value).inMilliseconds,
       isVertical: item.isVertical,
     );
   }
@@ -1043,6 +1134,11 @@ class StoryFeedController extends GetxController {
   @override
   void onClose() {
     if (_lastPlayingItem != null) {
+      VideoProgressStore.set(
+        _lastPlayingItem!.bvid,
+        position.value,
+        totalDuration: duration.value,
+      );
       unawaited(
         _reportWatchHistory(
           _lastPlayingItem!,
@@ -1050,6 +1146,11 @@ class StoryFeedController extends GetxController {
         ),
       );
     }
+    for (final img in previewCache.values) {
+      img?.dispose();
+    }
+    previewCache.clear();
+    _videoShotMap.clear();
     _isDisposed = true;
     WakelockPlus.disable();
     videoController.value = null;
