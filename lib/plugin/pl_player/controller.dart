@@ -1,3 +1,4 @@
+
 import 'dart:async' show StreamSubscription, Timer;
 import 'dart:convert' show ascii, utf8;
 import 'dart:io' show Platform;
@@ -51,6 +52,7 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/video_progress_store.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
@@ -951,10 +953,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
 
     assert(!isLive || seekTo == null);
+    final effectiveSeekTo = (!isLive && seekTo == null && _bvid != null)
+        ? VideoProgressStore.get(_bvid)
+        : seekTo;
     await player.open(
       Media(
         video,
-        start: seekTo,
+        start: effectiveSeekTo,
         extras: extras.isEmpty ? null : extras,
       ),
       play: false,
@@ -1074,6 +1079,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             element(.completed);
           }
 
+          if (!isLive && _bvid != null) {
+            VideoProgressStore.clear(_bvid);
+          }
           makeHeartBeat(-1, type: .completed);
         }
       }),
@@ -1088,6 +1096,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           }
 
           this.position.value = posInSeconds;
+          if (!isLive && _bvid != null) {
+            VideoProgressStore.set(
+              _bvid,
+              position,
+              totalDuration: Duration(seconds: duration.value),
+            );
+          }
 
           makeHeartBeat(posInSeconds);
         }
