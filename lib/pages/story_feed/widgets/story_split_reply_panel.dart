@@ -124,14 +124,17 @@ class _StorySplitReplyPanelState extends State<StorySplitReplyPanel>
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = widget.isLandscape ? MediaQuery.paddingOf(context).top : 0.0;
+    final mqPadding = MediaQuery.paddingOf(context);
+    final topPadding = widget.isLandscape ? mqPadding.top : 0.0;
+    final rightPadding = widget.isLandscape ? mqPadding.right : 0.0;
+    final bottomPadding = mqPadding.bottom;
     final panel = Material(
       color: LiquidGlass.isEnabled ? Colors.transparent : colorScheme.surface,
       child: Column(
         children: [
           // 顶部标题与关闭栏
           Container(
-            padding: EdgeInsets.fromLTRB(14, topPadding + 8, 6, 8),
+            padding: EdgeInsets.fromLTRB(14, topPadding + 8, 6 + rightPadding, 8),
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(
@@ -192,15 +195,31 @@ class _StorySplitReplyPanelState extends State<StorySplitReplyPanel>
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
                         Obx(() => _buildBody(controller.loadingState.value)),
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: 76 + bottomPadding),
+                        ),
                       ],
                     ),
                   ),
                 ),
                 Positioned(
-                  right: 14,
-                  bottom: 14 + MediaQuery.paddingOf(context).bottom,
-                  child: SlideTransition(
-                    position: fabAnimation,
+                  right: 16 + rightPadding,
+                  bottom: 16 + bottomPadding,
+                  child: AnimatedBuilder(
+                    animation: fabAnimationCtr,
+                    builder: (context, child) {
+                      final t = 1.0 - fabAnimationCtr.value;
+                      return IgnorePointer(
+                        ignoring: t < 0.05,
+                        child: Opacity(
+                          opacity: t.clamp(0.0, 1.0),
+                          child: Transform.scale(
+                            scale: 0.72 + 0.28 * t,
+                            child: child,
+                          ),
+                        ),
+                      );
+                    },
                     child: FloatingActionButton.small(
                       heroTag: null,
                       tooltip: '发表评论',
