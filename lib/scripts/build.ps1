@@ -5,7 +5,10 @@ param(
 try {
     $versionName = $null
 
-    $versionCode = [int](git rev-list --count HEAD).Trim()
+    $commitCount = [int](git rev-list --count HEAD).Trim()
+    $runNum = if ($env:GITHUB_RUN_NUMBER) { [int]$env:GITHUB_RUN_NUMBER } else { 0 }
+    # 加 100 偏移确保始终高于旧安装包版本号（+41），且新提交与手动重跑都会递增
+    $versionCode = [Math]::Max($commitCount, $runNum) + 100
 
     $commitHash = (git rev-parse HEAD).Trim()
 
