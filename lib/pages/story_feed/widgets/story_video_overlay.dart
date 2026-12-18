@@ -1,7 +1,11 @@
 
+import 'dart:math' as math;
+
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/pages/story_feed/controller.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
+import 'package:PiliPlus/plugin/pl_player/view/widgets.dart' show VideoShotImage;
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:get/get.dart';
@@ -343,7 +347,50 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_isDragging)
+                    if (_isDragging) ...[
+                      Obx(() {
+                        if (!Pref.showSeekPreview) {
+                          return const SizedBox.shrink();
+                        }
+                        ctr.previewVersion.value;
+                        final data = ctr.getVideoShotData(item.bvid);
+                        if (data == null || data.image.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        final sec = value ~/ 1000;
+                        final shotIndex = math.max(
+                          0,
+                          data.index.where((t) => t <= sec).length - 2,
+                        );
+                        final totalPerImg = data.totalPerImage;
+                        final pageIndex = (shotIndex ~/ totalPerImg).clamp(
+                          0,
+                          data.image.length - 1,
+                        );
+                        final align = shotIndex % totalPerImg;
+                        final x = align % data.imgXLen;
+                        final y = align ~/ data.imgYLen;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: VideoShotImage(
+                              url: data.image[pageIndex],
+                              x: x,
+                              y: y,
+                              imgXSize: data.imgXSize,
+                              imgYSize: data.imgYSize,
+                              height: 92,
+                              imageCache: ctr.previewCache,
+                              onSetSize: (xSize, ySize) => data
+                                ..imgXSize = xSize
+                                ..imgYSize = ySize,
+                              isMounted: () => mounted,
+                              position: DurationUtils.formatDuration(sec),
+                            ),
+                          ),
+                        );
+                      }),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
@@ -355,6 +402,7 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
                           ),
                         ),
                       ),
+                    ],
                     SliderTheme(
                       data: SliderTheme.of(context).copyWith(
                         trackHeight: _isDragging ? 4.0 : 2.2,
@@ -373,6 +421,7 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
                         max: maxMs,
                         value: value,
                         onChangeStart: (v) {
+                          ctr.ensureVideoShot(item);
                           setState(() {
                             _isDragging = true;
                             _dragValue = v;
