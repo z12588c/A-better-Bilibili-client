@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/pages/story_feed/controller.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
-import 'package:PiliPlus/plugin/pl_player/view/widgets.dart' show VideoShotImage;
+import 'package:PiliPlus/plugin/pl_player/view/view.dart' show VideoShotImage;
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
