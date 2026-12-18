@@ -369,12 +369,14 @@ class _BreathingCoverBackdropState extends State<_BreathingCoverBackdrop>
             child: Opacity(opacity: opacity, child: child),
           );
         },
-        child: ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: 46, sigmaY: 46),
-          child: NetworkImgLayer.adaptive(
-            src: widget.coverUrl,
-            fit: BoxFit.cover,
-            borderRadius: BorderRadius.zero,
+        child: RepaintBoundary(
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: NetworkImgLayer.adaptive(
+              src: widget.coverUrl,
+              fit: BoxFit.cover,
+              borderRadius: BorderRadius.zero,
+            ),
           ),
         ),
       ),
@@ -799,7 +801,7 @@ class _StorySettingsSheet extends StatelessWidget {
       return LiquidGlassContainer(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         darkSurface: true,
-        blur: 24,
+        blur: 14,
         child: body,
       );
     }
