@@ -67,6 +67,7 @@ class StoryFeedController extends GetxController {
   static const _kMuted = 'storyFeed_muted';
   static const _kShowDanmaku = 'storyFeed_showDanmaku';
   static const _kBlockedMids = 'storyFeed_blockedMids';
+  static const _kDataSaver = 'storyFeed_dataSaver';
 
   final PageController pageController = PageController();
 
@@ -124,6 +125,9 @@ class StoryFeedController extends GetxController {
   late final RxBool showDanmaku = RxBool(
     GStorage.setting.get(_kShowDanmaku, defaultValue: true) as bool,
   );
+  late final RxBool dataSaver = RxBool(
+    GStorage.setting.get(_kDataSaver, defaultValue: false) as bool,
+  );
 
   // 本地屏蔽的 UP 主 mid 集合
   late final RxSet<int> blockedMids = RxSet<int>(
@@ -180,6 +184,7 @@ class StoryFeedController extends GetxController {
   int _preloadEpoch = 0;
   bool _isDisposed = false;
   bool _pausedForRoute = false;
+  bool _pausedForBackground = false;
 
   _StoryPlayerSlot? get _activeSlot =>
       _slots.isEmpty ? null : _slots[_activeSlotId];
@@ -214,8 +219,9 @@ class StoryFeedController extends GetxController {
       if (Platform.isAndroid) 'ao': Pref.audioOutput,
       if (Platform.isAndroid) 'vd-lavc-threads': '4',
       'cache': 'yes',
-      'demuxer-max-bytes': '32MiB',
-      'demuxer-readahead-secs': '12',
+      'demuxer-max-bytes': '8MiB',
+      'demuxer-max-back-bytes': '2MiB',
+      'demuxer-readahead-secs': '6',
       'hr-seek': 'no',
     };
 
@@ -529,17 +535,23 @@ class StoryFeedController extends GetxController {
         standby.isPreloaded &&
         standby.boundBvid == item.bvid) {
       final oldSlot = _activeSlot;
-      oldSlot?.player.setProperty('demuxer-readahead-secs', '2');
-      await oldSlot?.player.pause();
+      if (oldSlot != null) {
+        oldSlot.player.setProperty('demuxer-readahead-secs', '0');
+        oldSlot.player.setProperty('demuxer-max-bytes', '1MiB');
+        await oldSlot.player.stop();
+        oldSlot
+          ..boundIndex = null
+          ..boundBvid = null
+          ..isPreloaded = false;
+      }
       if (epoch != _playEpoch || _isDisposed) return;
 
       _activeSlotId = standby.slotId;
       videoController.value = standby.videoController;
       isBuffering.value = false;
 
-      // 从「预加载 10%」恢复为前台正常播放缓冲
-      standby.player.setProperty('demuxer-readahead-secs', '15');
-      standby.player.setProperty('demuxer-max-bytes', '32MiB');
+      // 从「预加载 10%」恢复为前台精简缓冲，避免一口气下载整段高码率流
+      _applyActiveBuffer(standby.player);
       standby.player.setProperty('mute', isMuted.value ? 'yes' : 'no');
       if (savedPos > Duration.zero &&
           (standby.player.state.position - savedPos).abs() >
@@ -575,8 +587,7 @@ class StoryFeedController extends GetxController {
       ..isPreloaded = true;
 
     final mediaUri = _buildMediaUri(item.videoUrl!, item.audioUrl);
-    active.player.setProperty('demuxer-readahead-secs', '15');
-    active.player.setProperty('demuxer-max-bytes', '32MiB');
+    _applyActiveBuffer(active.player);
     active.player.setProperty('mute', isMuted.value ? 'yes' : 'no');
     await active.player.open(
       Media(mediaUri, start: savedPos > Duration.zero ? savedPos : null),
@@ -590,17 +601,30 @@ class StoryFeedController extends GetxController {
     _schedulePreload(index + 1);
   }
 
+  void _applyActiveBuffer(Player player) {
+    if (dataSaver.value) {
+      player.setProperty('demuxer-readahead-secs', '4');
+      player.setProperty('demuxer-max-bytes', '4MiB');
+    } else {
+      player.setProperty('demuxer-readahead-secs', '6');
+      player.setProperty('demuxer-max-bytes', '8MiB');
+    }
+  }
+
   void _schedulePreload(int nextIndex) {
     if (_isDisposed || nextIndex < 0 || nextIndex >= items.length) return;
     final preloadToken = ++_preloadEpoch;
 
-    if (nextIndex + 1 < items.length) {
-      unawaited(_resolveStream(items[nextIndex + 1]));
+    // 省流模式下完全关闭后台预加载，只加载当前正在看的视频
+    if (dataSaver.value) {
+      return;
     }
 
-    // 延迟 250ms 启动后台预加载，让当前视频独占硬解与带宽完成首帧渲染，避免切流瞬间硬件卡顿
-    Future.delayed(const Duration(milliseconds: 250), () {
-      if (preloadToken != _preloadEpoch || _isDisposed) return;
+    // 延迟 800ms 再预加载下一条：快速连滑跳过不喜欢的视频时不触发下载，避免浪费流量
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (preloadToken != _preloadEpoch || _isDisposed || dataSaver.value) {
+        return;
+      }
       unawaited(_preloadIntoStandby(nextIndex, preloadToken));
     });
   }
@@ -633,13 +657,13 @@ class StoryFeedController extends GetxController {
       ..boundBvid = item.bvid
       ..isPreloaded = false;
 
-    // 下一条预热槽位只缓冲约 10% 时长（最少 2s，最多 12s，体积上限 4MiB），避免浪费流量
+    // 下一条预热槽位严格限制为约 10% 时长（2~5s）且硬上限 1.5MiB，大幅降低流量消耗
     final preloadSecs = item.duration > 0
-        ? (item.duration * 0.10).round().clamp(2, 12)
-        : 3;
+        ? (item.duration * 0.10).round().clamp(2, 5)
+        : 2;
     final resumePos = VideoProgressStore.get(item.bvid);
     standby.player.setProperty('demuxer-readahead-secs', '$preloadSecs');
-    standby.player.setProperty('demuxer-max-bytes', '4MiB');
+    standby.player.setProperty('demuxer-max-bytes', '1500KiB');
     standby.player.setProperty('mute', 'yes');
     await standby.player.open(
       Media(
@@ -669,9 +693,11 @@ class StoryFeedController extends GetxController {
           currentCid.value = cid;
         }
 
-        final targetQn = maxQuality.value >= 120
-            ? Pref.defaultVideoQa
-            : maxQuality.value;
+        final targetQn = dataSaver.value
+            ? 64
+            : (maxQuality.value >= 120
+                ? Pref.defaultVideoQa
+                : maxQuality.value);
 
         final res = await VideoHttp.videoUrl(
           avid: item.aid,
@@ -695,7 +721,7 @@ class StoryFeedController extends GetxController {
   bool _extractPlayUrls(StoryFeedItem item, PlayUrlModel data) {
     final dashVideos = data.dash?.video;
     if (dashVideos != null && dashVideos.isNotEmpty) {
-      final capQn = maxQuality.value;
+      final capQn = dataSaver.value ? 64 : maxQuality.value;
       final preferred = dashVideos.firstWhere(
         (v) => v.id <= capQn && (v.baseUrl?.isNotEmpty ?? false),
         orElse: () => dashVideos.first,
@@ -1129,6 +1155,61 @@ class StoryFeedController extends GetxController {
     if (isPlaying.value) {
       _pausedForRoute = true;
       await _player?.pause();
+    }
+  }
+
+  Future<void> setDataSaver(bool value) async {
+    dataSaver.value = value;
+    GStorage.setting.put(_kDataSaver, value);
+    final active = _activeSlot;
+    if (active != null) {
+      _applyActiveBuffer(active.player);
+    }
+    if (value) {
+      _preloadEpoch++;
+      final standby = _standbySlot;
+      if (standby != null) {
+        standby.player.setProperty('demuxer-readahead-secs', '0');
+        await standby.player.stop();
+        standby
+          ..boundIndex = null
+          ..boundBvid = null
+          ..isPreloaded = false;
+      }
+    }
+  }
+
+  /// App 切到后台时立即停掉后台预加载并切断前台继续缓冲，彻底杜绝后台偷跑流量
+  Future<void> onAppLifecycleChanged(AppLifecycleState state) async {
+    if (_isDisposed) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _preloadEpoch++;
+      final active = _activeSlot;
+      if (active != null) {
+        _pausedForBackground = isPlaying.value;
+        active.player.setProperty('demuxer-readahead-secs', '0');
+        await active.player.pause();
+      }
+      final standby = _standbySlot;
+      if (standby != null) {
+        standby.player.setProperty('demuxer-readahead-secs', '0');
+        await standby.player.stop();
+        standby
+          ..boundIndex = null
+          ..boundBvid = null
+          ..isPreloaded = false;
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      final active = _activeSlot;
+      if (active != null) {
+        _applyActiveBuffer(active.player);
+        if (_pausedForBackground && !_pausedForRoute) {
+          _pausedForBackground = false;
+          await active.player.play();
+        }
+      }
     }
   }
 
