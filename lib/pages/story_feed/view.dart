@@ -24,7 +24,7 @@ class StoryFeedPage extends StatefulWidget {
 }
 
 class _StoryFeedPageState extends State<StoryFeedPage>
-    with RouteAware, RouteAwareMixin {
+    with RouteAware, RouteAwareMixin, WidgetsBindingObserver {
   late final StoryFeedController _controller;
   final FocusNode _focusNode = FocusNode();
   final GlobalKey _videoStageKey = GlobalKey();
@@ -32,7 +32,13 @@ class _StoryFeedPageState extends State<StoryFeedPage>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = Get.put(StoryFeedController());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _controller.onAppLifecycleChanged(state);
   }
 
   @override
@@ -43,6 +49,7 @@ class _StoryFeedPageState extends State<StoryFeedPage>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _focusNode.dispose();
     Get.delete<StoryFeedController>();
     super.dispose();
@@ -762,6 +769,20 @@ class _StorySettingsSheet extends StatelessWidget {
                       ),
                     )
                     .toList(),
+              ),
+
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  '省流模式',
+                  style: TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                subtitle: const Text(
+                  '关闭后台预加载、压缩缓冲上限并封顶 720P，出门用流量推荐开启',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                value: controller.dataSaver.value,
+                onChanged: controller.setDataSaver,
               ),
 
               const SizedBox(height: 14),
