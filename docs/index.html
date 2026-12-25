@@ -14,6 +14,8 @@
       --accent: #fb7299;
       --accent-soft: rgba(251, 114, 153, 0.14);
       --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
     }
     * { box-sizing: border-box; }
     body {
@@ -45,15 +47,36 @@
       padding: 18px;
       margin-bottom: 16px;
     }
-    h2 { margin: 0 0 12px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+    }
+    h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+    .auto-btn {
+      cursor: pointer; border: 1px solid rgba(251,114,153,0.45);
+      background: var(--accent-soft); color: var(--accent);
+      padding: 6px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+      transition: .15s;
+    }
+    .auto-btn:hover { opacity: 0.9; }
+    .auto-btn:disabled { opacity: 0.55; cursor: wait; }
+    .probe-tip { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
     .mirror-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
     .mirror-btn {
       cursor: pointer; border: 1px solid var(--border); background: #12151b; color: var(--text);
       padding: 7px 12px; border-radius: 10px; font-size: 13px; transition: .15s;
+      display: inline-flex; align-items: center; gap: 6px;
     }
     .mirror-btn.active {
       border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600;
     }
+    .ping {
+      font-size: 11px; padding: 1px 6px; border-radius: 6px;
+      background: #232834; color: var(--muted); font-weight: 500;
+    }
+    .ping.fast { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .ping.mid { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .ping.fail { background: rgba(248, 113, 113, 0.16); color: var(--err); }
     .release-meta { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
     .asset-list { display: grid; gap: 10px; }
     .asset-item {
@@ -98,7 +121,7 @@
   <div class="wrap">
     <section class="hero">
       <h1>PiliPlus 定制版 · 国内镜像下载站</h1>
-      <p>A-better-Bilibili-client 国内免梯高速下载入口与基础问题固定解法</p>
+      <p>A-better-Bilibili-client 自动优选最快下载线路与基础问题固定解法</p>
       <div class="badges">
         <span class="badge">刷视频 Story Feed</span>
         <span class="badge">液态玻璃 Liquid Glass</span>
@@ -108,12 +131,24 @@
     </section>
 
     <section class="card">
-      <h2>⚡ 选择下载加速线路</h2>
+      <div class="card-head">
+        <h2>⚡ 下载加速线路</h2>
+        <button class="auto-btn" id="autoSelectBtn" type="button">自动测速选最佳 URL</button>
+      </div>
+      <div class="probe-tip" id="probeTip">正在并行测速并自动选取最快可用线路...</div>
       <div class="mirror-bar" id="mirrorBar">
-        <button class="mirror-btn active" data-prefix="https://gh-proxy.com/">线路 1：gh-proxy.com（推荐）</button>
-        <button class="mirror-btn" data-prefix="https://github.akams.cn/">线路 2：github.akams.cn</button>
-        <button class="mirror-btn" data-prefix="https://ghproxy.net/">线路 3：ghproxy.net</button>
-        <button class="mirror-btn" data-prefix="">线路 4：GitHub 直连</button>
+        <button class="mirror-btn active" data-id="ghproxy" data-name="gh-proxy.com" data-prefix="https://gh-proxy.com/">
+          <span>gh-proxy.com</span><span class="ping" data-ping="ghproxy">测速中</span>
+        </button>
+        <button class="mirror-btn" data-id="akams" data-name="github.akams.cn" data-prefix="https://github.akams.cn/">
+          <span>github.akams.cn</span><span class="ping" data-ping="akams">测速中</span>
+        </button>
+        <button class="mirror-btn" data-id="ghproxynet" data-name="ghproxy.net" data-prefix="https://ghproxy.net/">
+          <span>ghproxy.net</span><span class="ping" data-ping="ghproxynet">测速中</span>
+        </button>
+        <button class="mirror-btn" data-id="direct" data-name="GitHub 直连" data-prefix="">
+          <span>GitHub 直连</span><span class="ping" data-ping="direct">测速中</span>
+        </button>
       </div>
       <div id="releaseBox" class="status">正在拉取最新版本安装包列表...</div>
       <div class="links-row">
@@ -123,7 +158,7 @@
     </section>
 
     <section class="card">
-      <h2>🛠️ 基础问题固定解法（FAQ）</h2>
+      <h2 style="margin-bottom:12px;">🛠️ 基础问题固定解法（FAQ）</h2>
       <input class="search-box" id="faqSearch" type="search" placeholder="输入关键词速查，如：黑屏、省流、收藏、签名、字幕、卡顿..." />
       <div id="faqContainer">
         <details open>
@@ -188,6 +223,7 @@
   <script>
     const OWNER = 'z12588c';
     const REPO = 'A-better-Bilibili-client';
+    const RAW_PROBE_TARGET = 'https://' + 'github.com/' + OWNER + '/' + REPO + '/raw/main/LICENSE';
     document.getElementById('mirrorRepoLink').href = 'https://bgithub.xyz/' + OWNER + '/' + REPO;
 
     let currentPrefix = 'https://gh-proxy.com/';
@@ -206,6 +242,59 @@
       if (lower.includes('armeabi-v7a')) return '老旧 32 位安卓';
       if (lower.includes('x86_64')) return '模拟器 / x64';
       return '';
+    }
+
+    function selectMirrorButton(btn) {
+      document.querySelectorAll('.mirror-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentPrefix = btn.dataset.prefix;
+      renderRelease();
+    }
+
+    async function probeMirror(btn, timeoutMs = 4500) {
+      const id = btn.dataset.id;
+      const prefix = btn.dataset.prefix;
+      const badge = btn.querySelector('[data-ping="' + id + '"]');
+      badge.className = 'ping';
+      badge.textContent = '测速中';
+
+      const targetUrl = (prefix ? (prefix + RAW_PROBE_TARGET) : RAW_PROBE_TARGET) + '?t=' + Date.now();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const start = performance.now();
+      try {
+        await fetch(targetUrl, { mode: 'no-cors', cache: 'no-store', signal: controller.signal });
+        clearTimeout(timer);
+        const ms = Math.max(1, Math.round(performance.now() - start));
+        badge.textContent = ms + 'ms';
+        badge.className = 'ping ' + (ms < 800 ? 'fast' : 'mid');
+        return { btn, ms, ok: true };
+      } catch (_) {
+        clearTimeout(timer);
+        badge.textContent = '超时';
+        badge.className = 'ping fail';
+        return { btn, ms: Infinity, ok: false };
+      }
+    }
+
+    async function autoSelectBestMirror() {
+      const autoBtn = document.getElementById('autoSelectBtn');
+      const tip = document.getElementById('probeTip');
+      autoBtn.disabled = true;
+      tip.textContent = '正在并行测速 4 条线路，自动挑选最快可用 URL...';
+
+      const buttons = Array.from(document.querySelectorAll('.mirror-btn'));
+      const results = await Promise.all(buttons.map(btn => probeMirror(btn)));
+      const available = results.filter(r => r.ok).sort((a, b) => a.ms - b.ms);
+
+      if (available.length > 0) {
+        const best = available[0];
+        selectMirrorButton(best.btn);
+        tip.textContent = '已自动选中当前最快线路：' + best.btn.dataset.name + '（约 ' + best.ms + 'ms），也可随时手动切换。';
+      } else {
+        tip.textContent = '自动测速未获取到有效响应，已保留当前默认线路，请手动切换或点击下方镜像站。';
+      }
+      autoBtn.disabled = false;
     }
 
     function renderRelease() {
@@ -230,7 +319,7 @@
 
     async function loadLatest() {
       const box = document.getElementById('releaseBox');
-      const apiUrl = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/releases?per_page=1';
+      const apiUrl = 'https://' + 'api.github.com/repos/' + OWNER + '/' + REPO + '/releases?per_page=1';
       try {
         const res = await fetch(apiUrl);
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -249,11 +338,11 @@
     document.getElementById('mirrorBar').addEventListener('click', (e) => {
       const btn = e.target.closest('.mirror-btn');
       if (!btn) return;
-      document.querySelectorAll('.mirror-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      currentPrefix = btn.dataset.prefix;
-      renderRelease();
+      selectMirrorButton(btn);
+      document.getElementById('probeTip').textContent = '已手动切换为：' + btn.dataset.name;
     });
+
+    document.getElementById('autoSelectBtn').addEventListener('click', autoSelectBestMirror);
 
     document.getElementById('faqSearch').addEventListener('input', (e) => {
       const q = e.target.value.trim().toLowerCase();
@@ -269,6 +358,7 @@
       });
     });
 
+    autoSelectBestMirror();
     loadLatest();
   </script>
 </body>
