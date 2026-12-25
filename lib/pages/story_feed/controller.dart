@@ -6,10 +6,13 @@ import 'dart:ui' as ui;
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/search.dart';
+import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
+import 'package:PiliPlus/models_new/fav/fav_folder/data.dart';
 import 'package:PiliPlus/models_new/video/video_shot/data.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -795,6 +798,7 @@ class StoryFeedController extends GetxController {
           ..ownerFace = response.owner?.face ?? item.ownerFace
           ..cid ??= response.cid
           ..likeCount = response.stat?.like ?? item.likeCount
+          ..favCount = response.stat?.favorite ?? item.favCount
           ..viewCount = response.stat?.view ?? item.viewCount
           ..replyCount = response.stat?.reply ?? item.replyCount;
         interactionVersion.value++;
@@ -1091,11 +1095,127 @@ class StoryFeedController extends GetxController {
         item.likeCount++;
       }
       if (response.coin == true) item.isCoined = true;
-      if (response.fav == true) item.isFaved = true;
+      if (response.fav == true && !item.isFaved) {
+        item.isFaved = true;
+        item.favCount++;
+      }
       interactionVersion.value++;
       SmartDialog.showToast('三连成功');
     } else {
       res.toast();
+    }
+  }
+
+  Future<LoadingState<FavFolderData>> fetchFavFolders(StoryFeedItem item) {
+    return FavHttp.videoInFolder(
+      mid: Accounts.main.mid,
+      rid: item.aid,
+      type: 2,
+    );
+  }
+
+  Future<void> quickToggleFav(StoryFeedItem item) async {
+    if (!Accounts.main.isLogin) {
+      SmartDialog.showToast('请先登录账号');
+      return;
+    }
+    feedBack();
+    if (item.isFaved) {
+      SmartDialog.showLoading(msg: '请求中');
+      final res = await FavHttp.unfavAll(rid: item.aid, type: 2);
+      SmartDialog.dismiss();
+      if (res.isSuccess) {
+        item.isFaved = false;
+        item.favCount = (item.favCount - 1).clamp(0, 1 << 30);
+        interactionVersion.value++;
+        SmartDialog.showToast('已取消收藏');
+      } else {
+        res.toast();
+      }
+      return;
+    }
+
+    SmartDialog.showLoading(msg: '请求中');
+    final folderRes = await fetchFavFolders(item);
+    if (folderRes case Success(:final response)) {
+      final list = response.list;
+      if (list == null || list.isEmpty) {
+        SmartDialog.dismiss();
+        SmartDialog.showToast('未获取到收藏夹');
+        return;
+      }
+      final quickId = Pref.quickFavId;
+      final target = quickId != null
+          ? list.firstWhere((e) => e.id == quickId, orElse: () => list.first)
+          : list.first;
+      final res = await FavHttp.favVideo(
+        resources: '${item.aid}:2',
+        addIds: target.id.toString(),
+      );
+      SmartDialog.dismiss();
+      if (res.isSuccess) {
+        item.isFaved = true;
+        item.favCount++;
+        interactionVersion.value++;
+        SmartDialog.showToast('已收藏至「${target.title}」');
+      } else {
+        res.toast();
+      }
+    } else {
+      SmartDialog.dismiss();
+      folderRes.toast();
+    }
+  }
+
+  Future<bool> submitFavFolders(
+    StoryFeedItem item, {
+    required List<int> addIds,
+    required List<int> delIds,
+    required bool hasAnyFaved,
+  }) async {
+    if (!Accounts.main.isLogin) {
+      SmartDialog.showToast('请先登录账号');
+      return false;
+    }
+    if (addIds.isEmpty && delIds.isEmpty) {
+      return true;
+    }
+    feedBack();
+    SmartDialog.showLoading(msg: '请求中');
+    final res = await FavHttp.favVideo(
+      resources: '${item.aid}:2',
+      addIds: addIds.join(','),
+      delIds: delIds.join(','),
+    );
+    SmartDialog.dismiss();
+    if (res.isSuccess) {
+      if (item.isFaved != hasAnyFaved) {
+        item.isFaved = hasAnyFaved;
+        item.favCount =
+            (item.favCount + (hasAnyFaved ? 1 : -1)).clamp(0, 1 << 30);
+      }
+      interactionVersion.value++;
+      SmartDialog.showToast(hasAnyFaved ? '收藏成功' : '已取消收藏');
+      return true;
+    } else {
+      res.toast();
+      return false;
+    }
+  }
+
+  Future<void> toggleWatchLater(StoryFeedItem item) async {
+    if (!Accounts.main.isLogin) {
+      SmartDialog.showToast('请先登录账号');
+      return;
+    }
+    feedBack();
+    final willRemove = item.isWatchLater;
+    final res = await (willRemove
+        ? UserHttp.toViewDel(aids: item.aid)
+        : UserHttp.toViewLater(bvid: item.bvid));
+    if (res.isSuccess) {
+      item.isWatchLater = !willRemove;
+      interactionVersion.value++;
     }
   }
 
