@@ -57,7 +57,7 @@ List<SettingsModel> get videoSettings => [
     title: 'CDN 设置',
     leading: const Icon(MdiIcons.cloudPlusOutline),
     getSubtitle: () =>
-        '当前使用：${VideoUtils.cdnService.desc}，部分 CDN 可能失效，如无法播放请尝试切换',
+        '当前使用：${VideoUtils.currentCdnDesc}，部分 CDN 可能失效，如无法播放请尝试切换',
     onTap: _showCDNDialog,
   ),
   NormalModel(
@@ -200,6 +200,12 @@ Future<void> _showCDNDialog(BuildContext context, VoidCallback setState) async {
     VideoUtils.cdnService = res;
     await GStorage.setting.put(SettingBoxKey.CDNService, res.name);
     setState();
+    if (res == CDNService.auto) {
+      SmartDialog.showToast('正在测速选取最佳视频 URL...');
+      final best = await VideoUtils.probeBestCdn(force: true);
+      setState();
+      SmartDialog.showToast('已自动优选：${best.desc}');
+    }
   }
 }
 
