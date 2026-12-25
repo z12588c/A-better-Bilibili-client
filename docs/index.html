@@ -152,7 +152,7 @@
       </div>
       <div id="releaseBox" class="status">正在拉取最新版本安装包列表...</div>
       <div class="links-row">
-        <a id="mirrorRepoLink" href="https://bgithub.xyz" target="_blank" rel="noopener">国内镜像浏览仓库（bgithub.xyz）</a>
+        
         <a href="https://github.com/z12588c/A-better-Bilibili-client/" target="_blank" rel="noopener">GitHub 原仓库</a>
       </div>
     </section>
@@ -224,7 +224,7 @@
     const OWNER = 'z12588c';
     const REPO = 'A-better-Bilibili-client';
     const RAW_PROBE_TARGET = 'https://' + 'github.com/' + OWNER + '/' + REPO + '/raw/main/LICENSE';
-    document.getElementById('mirrorRepoLink').href = 'https://bgithub.xyz/' + OWNER + '/' + REPO;
+    
 
     let currentPrefix = 'https://gh-proxy.com/';
     let latestRelease = null;
@@ -331,7 +331,7 @@
         }
         box.textContent = '暂未检测到已发布的 Release，请点击下方镜像链接查看仓库。';
       } catch (e) {
-        box.innerHTML = '当前网络无法直连 GitHub API，请点击下方 <strong>国内镜像浏览仓库（bgithub.xyz）</strong> 获取安装包链接，再配合上方加速线路下载。';
+        box.innerHTML = '当前网络无法直连 GitHub API，请点击下方 <strong>GitHub 原仓库</strong> 进入 Releases 页面复制安装包链接，再配合上方加速线路下载。';
       }
     }
 
