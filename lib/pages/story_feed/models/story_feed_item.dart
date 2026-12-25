@@ -17,6 +17,7 @@ class StoryFeedItem {
     this.ownerFace,
     this.viewCount = 0,
     this.likeCount = 0,
+    this.favCount = 0,
     this.replyCount = 0,
     this.rcmdReason,
     this.isFollowed = false,
@@ -33,6 +34,7 @@ class StoryFeedItem {
   String? ownerFace;
   int viewCount;
   int likeCount;
+  int favCount;
   int replyCount;
   final String? rcmdReason;
 
@@ -40,6 +42,7 @@ class StoryFeedItem {
   bool isLiked = false;
   bool isCoined = false;
   bool isFaved = false;
+  bool isWatchLater = false;
   bool isFollowed;
   bool relationLoaded = false;
 
