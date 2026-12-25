@@ -10,6 +10,7 @@ import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
+import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/data.dart';
@@ -46,7 +47,15 @@ class _StoryPlayerSlot {
   int? boundIndex;
   String? boundBvid;
   bool isPreloaded = false;
+  bool hasError = false;
   final List<StreamSubscription<dynamic>> subs = [];
+
+  void resetBinding() {
+    boundIndex = null;
+    boundBvid = null;
+    isPreloaded = false;
+    hasError = false;
+  }
 
   void dispose() {
     for (final s in subs) {
@@ -185,6 +194,8 @@ class StoryFeedController extends GetxController {
   int _freshIdx = 0;
   int _playEpoch = 0;
   int _preloadEpoch = 0;
+  int _autoRetryCount = 0;
+  Timer? _stallTimer;
   bool _isDisposed = false;
   bool _pausedForRoute = false;
   bool _pausedForBackground = false;
@@ -318,8 +329,13 @@ class StoryFeedController extends GetxController {
             totalDuration: duration.value,
           );
         }
-        if (pos > Duration.zero && playError.value != null) {
-          playError.value = null;
+        if (pos > Duration.zero) {
+          if (playError.value != null) {
+            playError.value = null;
+          }
+          if (isPlaying.value) {
+            _cancelStallWatchdog();
+          }
         }
       }),
       stream.duration.listen((dur) {
@@ -331,17 +347,42 @@ class StoryFeedController extends GetxController {
         _onVideoCompleted();
       }),
       stream.error.listen((err) {
-        if (slot.slotId != _activeSlotId) return;
-        if (err.isEmpty || isPlaying.value || position.value > Duration.zero) {
-          return;
-        }
+        if (err.isEmpty) return;
         final isFatal =
             err.startsWith('Failed to open') ||
             err.startsWith('Can not open external file') ||
-            err.startsWith('Failed to recognize file format');
-        if (isFatal) {
-          playError.value = '视频加载失败，点击重试或上滑切换下一条';
+            err.startsWith('Failed to recognize file format') ||
+            err.contains('HTTP error') ||
+            err.contains('403 Forbidden') ||
+            err.contains('Connection timed out') ||
+            err.contains('Could not open');
+        if (!isFatal) return;
+
+        if (slot.slotId != _activeSlotId) {
+          slot
+            ..hasError = true
+            ..isPreloaded = false;
+          return;
         }
+        if (isPlaying.value || position.value > Duration.zero) {
+          return;
+        }
+        _cancelStallWatchdog();
+        final cur = currentItem;
+        if (cur != null && _autoRetryCount == 0 && !_isDisposed) {
+          unawaited(
+            playIndex(
+              currentIndex.value,
+              forceReloadStream: true,
+              skipStandby: true,
+              useFallbackCdn: true,
+              isAutoRetry: true,
+            ),
+          );
+          return;
+        }
+        isBuffering.value = false;
+        playError.value = '视频加载失败，点击重试或上滑切换下一条';
       }),
     ]);
   }
@@ -499,10 +540,79 @@ class StoryFeedController extends GetxController {
     }
   }
 
-  Future<void> playIndex(int index, {bool forceReloadStream = false}) async {
+  void _cancelStallWatchdog() {
+    _stallTimer?.cancel();
+    _stallTimer = null;
+  }
+
+  void _startStallWatchdog(
+    int epoch,
+    StoryFeedItem item,
+    Duration startPos, {
+    required bool fromStandby,
+  }) {
+    _cancelStallWatchdog();
+    final timeout = fromStandby
+        ? const Duration(milliseconds: 2800)
+        : const Duration(seconds: 6);
+    _stallTimer = Timer(timeout, () {
+      if (_isDisposed ||
+          epoch != _playEpoch ||
+          _pausedForRoute ||
+          _pausedForBackground) {
+        return;
+      }
+      final progressed =
+          (position.value - startPos).abs() >= const Duration(milliseconds: 200);
+      if (isPlaying.value && !isBuffering.value && progressed) {
+        return;
+      }
+      if (fromStandby) {
+        unawaited(
+          playIndex(
+            currentIndex.value,
+            forceReloadStream: false,
+            skipStandby: true,
+            isAutoRetry: true,
+          ),
+        );
+        return;
+      }
+      if (_autoRetryCount == 0) {
+        unawaited(
+          playIndex(
+            currentIndex.value,
+            forceReloadStream: true,
+            skipStandby: true,
+            useFallbackCdn: true,
+            isAutoRetry: true,
+          ),
+        );
+        return;
+      }
+      isBuffering.value = false;
+      playError.value = '视频加载超时，点击重试或上滑切换下一条';
+    });
+  }
+
+  Future<void> playIndex(
+    int index, {
+    bool forceReloadStream = false,
+    bool skipStandby = false,
+    bool useFallbackCdn = false,
+    bool isAutoRetry = false,
+  }) async {
     if (_isDisposed || index < 0 || index >= items.length || _slots.isEmpty) {
       return;
     }
+    _cancelStallWatchdog();
+    _preloadEpoch++;
+    if (isAutoRetry) {
+      _autoRetryCount++;
+    } else {
+      _autoRetryCount = 0;
+    }
+
     final epoch = ++_playEpoch;
     final item = items[index];
     _lastPlayingItem = item;
@@ -512,10 +622,7 @@ class StoryFeedController extends GetxController {
       item.audioUrl = null;
       for (final slot in _slots) {
         if (slot.boundBvid == item.bvid) {
-          slot
-            ..boundIndex = null
-            ..boundBvid = null
-            ..isPreloaded = false;
+          slot.resetBinding();
         }
       }
     }
@@ -525,35 +632,34 @@ class StoryFeedController extends GetxController {
         : (VideoProgressStore.get(item.bvid) ?? Duration.zero);
 
     playError.value = null;
+    isPlaying.value = false;
     currentCid.value = item.cid;
     position.value = savedPos;
     duration.value = Duration(seconds: item.duration);
 
     unawaited(_syncRelation(item));
 
-    // ===== 命中后台预热槽位：0ms 瞬时切换秒播，并恢复完整缓冲上限 =====
     final standby = _standbySlot;
     if (!forceReloadStream &&
+        !skipStandby &&
         standby != null &&
         standby.isPreloaded &&
+        !standby.hasError &&
         standby.boundBvid == item.bvid) {
       final oldSlot = _activeSlot;
       if (oldSlot != null) {
         oldSlot.player.setProperty('demuxer-readahead-secs', '0');
         oldSlot.player.setProperty('demuxer-max-bytes', '1MiB');
         await oldSlot.player.stop();
-        oldSlot
-          ..boundIndex = null
-          ..boundBvid = null
-          ..isPreloaded = false;
+        oldSlot.resetBinding();
       }
       if (epoch != _playEpoch || _isDisposed) return;
 
       _activeSlotId = standby.slotId;
       videoController.value = standby.videoController;
-      isBuffering.value = false;
+      isPlaying.value = standby.player.state.playing;
+      isBuffering.value = !standby.player.state.playing;
 
-      // 从「预加载 10%」恢复为前台精简缓冲，避免一口气下载整段高码率流
       _applyActiveBuffer(standby.player);
       standby.player.setProperty('mute', isMuted.value ? 'yes' : 'no');
       if (savedPos > Duration.zero &&
@@ -563,18 +669,26 @@ class StoryFeedController extends GetxController {
       }
       await standby.player.setRate(defaultSpeed.value);
       await standby.player.play();
+      if (epoch != _playEpoch || _isDisposed) return;
 
+      _startStallWatchdog(epoch, item, savedPos, fromStandby: true);
       unawaited(_reportWatchHistory(item, progressSec: savedPos.inSeconds > 0 ? savedPos.inSeconds : 1));
       _schedulePreload(index + 1);
       return;
     }
 
-    // ===== 未命中预热槽位（首次进入或划走后重回）：按全局共享进度断点续播 =====
     isBuffering.value = true;
-    await _activeSlot?.player.pause();
+    if (standby != null && (standby.boundBvid != null || standby.isPreloaded)) {
+      standby.player.setProperty('demuxer-readahead-secs', '0');
+      await standby.player.stop();
+      standby.resetBinding();
+    }
+    final active = _activeSlot!;
+    await active.player.stop();
+    active.resetBinding();
     if (epoch != _playEpoch || _isDisposed) return;
 
-    final ok = await _resolveStream(item);
+    final ok = await _resolveStream(item, useFallbackCdn: useFallbackCdn);
     if (epoch != _playEpoch || _isDisposed) return;
 
     if (!ok || !item.hasResolvedStream) {
@@ -583,11 +697,11 @@ class StoryFeedController extends GetxController {
       return;
     }
 
-    final active = _activeSlot!;
     active
       ..boundIndex = index
       ..boundBvid = item.bvid
-      ..isPreloaded = true;
+      ..isPreloaded = true
+      ..hasError = false;
 
     final mediaUri = _buildMediaUri(item.videoUrl!, item.audioUrl);
     _applyActiveBuffer(active.player);
@@ -599,6 +713,7 @@ class StoryFeedController extends GetxController {
     if (epoch != _playEpoch || _isDisposed) return;
 
     await active.player.setRate(defaultSpeed.value);
+    _startStallWatchdog(epoch, item, savedPos, fromStandby: false);
     unawaited(_reportWatchHistory(item, progressSec: savedPos.inSeconds > 0 ? savedPos.inSeconds : 1));
 
     _schedulePreload(index + 1);
@@ -658,7 +773,8 @@ class StoryFeedController extends GetxController {
     standby
       ..boundIndex = targetIndex
       ..boundBvid = item.bvid
-      ..isPreloaded = false;
+      ..isPreloaded = false
+      ..hasError = false;
 
     // 下一条预热槽位严格限制为约 10% 时长（2~5s）且硬上限 1.5MiB，大幅降低流量消耗
     final preloadSecs = item.duration > 0
@@ -685,8 +801,11 @@ class StoryFeedController extends GetxController {
     standby.isPreloaded = true;
   }
 
-  Future<bool> _resolveStream(StoryFeedItem item) {
-    if (item.hasResolvedStream) return Future.value(true);
+  Future<bool> _resolveStream(
+    StoryFeedItem item, {
+    bool useFallbackCdn = false,
+  }) {
+    if (item.hasResolvedStream && !useFallbackCdn) return Future.value(true);
     return _resolvingMap.putIfAbsent(item.bvid, () async {
       try {
         item.cid ??= await SearchHttp.ab2c(aid: item.aid, bvid: item.bvid);
@@ -712,7 +831,7 @@ class StoryFeedController extends GetxController {
         );
 
         if (res case Success(:final response)) {
-          return _extractPlayUrls(item, response);
+        return _extractPlayUrls(item, response, useFallbackCdn: useFallbackCdn);
         }
         return false;
       } finally {
@@ -721,7 +840,12 @@ class StoryFeedController extends GetxController {
     });
   }
 
-  bool _extractPlayUrls(StoryFeedItem item, PlayUrlModel data) {
+  bool _extractPlayUrls(
+    StoryFeedItem item,
+    PlayUrlModel data, {
+    bool useFallbackCdn = false,
+  }) {
+    final overrideCdn = useFallbackCdn ? CDNService.backupUrl : null;
     final dashVideos = data.dash?.video;
     if (dashVideos != null && dashVideos.isNotEmpty) {
       final capQn = dataSaver.value ? 64 : maxQuality.value;
@@ -736,7 +860,7 @@ class StoryFeedController extends GetxController {
       ];
       if (videoCandidates.isEmpty) return false;
 
-      item.videoUrl = VideoUtils.getCdnUrl(videoCandidates);
+      item.videoUrl = VideoUtils.getCdnUrl(videoCandidates, defaultCDNService: overrideCdn);
       if (preferred.width != null &&
           preferred.height != null &&
           preferred.height! > preferred.width!) {
@@ -755,6 +879,7 @@ class StoryFeedController extends GetxController {
           item.audioUrl = VideoUtils.getCdnUrl(
             audioCandidates,
             isAudio: true,
+            defaultCDNService: overrideCdn,
           );
         }
       }
@@ -769,7 +894,7 @@ class StoryFeedController extends GetxController {
         ...?first.backupUrl,
       ];
       if (candidates.isNotEmpty) {
-        item.videoUrl = VideoUtils.getCdnUrl(candidates);
+        item.videoUrl = VideoUtils.getCdnUrl(candidates, defaultCDNService: overrideCdn);
         return true;
       }
     }
@@ -991,6 +1116,7 @@ class StoryFeedController extends GetxController {
   Future<void> togglePlayPause() async {
     if (_player == null) return;
     if (isPlaying.value) {
+      _cancelStallWatchdog();
       await _player!.pause();
     } else {
       await _player!.play();
@@ -1360,6 +1486,7 @@ class StoryFeedController extends GetxController {
     }
     previewCache.clear();
     _videoShotMap.clear();
+    _cancelStallWatchdog();
     _isDisposed = true;
     WakelockPlus.disable();
     videoController.value = null;
