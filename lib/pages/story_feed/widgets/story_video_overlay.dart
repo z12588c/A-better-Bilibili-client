@@ -2,12 +2,18 @@
 import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
+import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models_new/fav/fav_folder/data.dart';
+import 'package:PiliPlus/models_new/fav/fav_folder/list.dart';
 import 'package:PiliPlus/pages/story_feed/controller.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
 import 'package:PiliPlus/plugin/pl_player/view/view.dart' show VideoShotImage;
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -127,9 +133,39 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
     );
   }
 
+  void _handleFavTap(BuildContext context, {bool isLongPress = false}) {
+    if (!Accounts.main.isLogin) {
+      SmartDialog.showToast('请先登录账号');
+      return;
+    }
+    final useQuick = Pref.enableQuickFav ? !isLongPress : isLongPress;
+    if (useQuick) {
+      widget.controller.quickToggleFav(widget.item);
+    } else {
+      _openFavSheet(context);
+    }
+  }
+
+  void _openFavSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A1E),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => _StoryFavSheet(
+        controller: widget.controller,
+        item: widget.item,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final padding = MediaQuery.paddingOf(context);
+    final topPadding = padding.top;
+    final bottomPadding = padding.bottom;
     final ctr = widget.controller;
     final item = widget.item;
 
@@ -162,72 +198,112 @@ class _StoryVideoOverlayState extends State<StoryVideoOverlay> {
 
           // 右侧互动操作列
           Positioned(
+            top: topPadding + 56,
             right: 12,
             bottom: 42 + bottomPadding,
-            child: Obx(() {
-              ctr.interactionVersion.value;
-              final commentsOpen = ctr.showSplitComments.value;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _AvatarFollowButton(
-                    item: item,
-                    onTapAvatar: () => ctr.openMemberSpace(item),
-                    onTapFollow: () => ctr.toggleFollow(item),
-                  ),
-                  const SizedBox(height: 16),
-                  _ActionIcon(
-                    icon: item.isLiked
-                        ? Icons.thumb_up_rounded
-                        : Icons.thumb_up_outlined,
-                    label: item.likeCount > 0
-                        ? NumUtils.numFormat(item.likeCount)
-                        : '点赞',
-                    color: item.isLiked ? const Color(0xFFFF6699) : Colors.white,
-                    onTap: () => ctr.toggleLike(item),
-                    onLongPress: () => ctr.tripleAction(item),
-                  ),
-                  const SizedBox(height: 14),
-                  _ActionIcon(
-                    icon: item.isCoined
-                        ? Icons.monetization_on_rounded
-                        : Icons.monetization_on_outlined,
-                    label: item.isCoined ? '已投币' : '投币',
-                    color: item.isCoined ? const Color(0xFFFF6699) : Colors.white,
-                    onTap: () => ctr.coinOne(item),
-                  ),
-                  const SizedBox(height: 14),
-                  _ActionIcon(
-                    icon: commentsOpen
-                        ? Icons.mode_comment_rounded
-                        : Icons.mode_comment_outlined,
-                    label: item.replyCount > 0
-                        ? NumUtils.numFormat(item.replyCount)
-                        : '评论',
-                    color: commentsOpen ? const Color(0xFFFF6699) : Colors.white,
-                    onTap: ctr.toggleSplitComments,
-                  ),
-                  const SizedBox(height: 14),
-                  _ActionIcon(
-                    icon: Icons.not_interested_rounded,
-                    label: '屏蔽',
-                    onTap: () => _openDislikeSheet(context),
-                  ),
-                  const SizedBox(height: 14),
-                  _ActionIcon(
-                    icon: Icons.open_in_full_rounded,
-                    label: '详情',
-                    onTap: () => ctr.openFullVideoPage(item),
-                  ),
-                  const SizedBox(height: 14),
-                  _ActionIcon(
-                    icon: Icons.share_outlined,
-                    label: '分享',
-                    onTap: () => ctr.shareVideo(item),
-                  ),
-                ],
-              );
-            }),
+            child: Align(
+              alignment: Alignment.bottomRight,
+              child: SingleChildScrollView(
+                reverse: true,
+                physics: const ClampingScrollPhysics(),
+                child: Obx(() {
+                  ctr.interactionVersion.value;
+                  final commentsOpen = ctr.showSplitComments.value;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _AvatarFollowButton(
+                        item: item,
+                        onTapAvatar: () => ctr.openMemberSpace(item),
+                        onTapFollow: () => ctr.toggleFollow(item),
+                      ),
+                      const SizedBox(height: 12),
+                      _ActionIcon(
+                        icon: item.isLiked
+                            ? Icons.thumb_up_rounded
+                            : Icons.thumb_up_outlined,
+                        label: item.likeCount > 0
+                            ? NumUtils.numFormat(item.likeCount)
+                            : '点赞',
+                        color: item.isLiked
+                            ? const Color(0xFFFF6699)
+                            : Colors.white,
+                        onTap: () => ctr.toggleLike(item),
+                        onLongPress: () => ctr.tripleAction(item),
+                      ),
+                      const SizedBox(height: 11),
+                      _ActionIcon(
+                        icon: item.isCoined
+                            ? Icons.monetization_on_rounded
+                            : Icons.monetization_on_outlined,
+                        label: item.isCoined ? '已投币' : '投币',
+                        color: item.isCoined
+                            ? const Color(0xFFFF6699)
+                            : Colors.white,
+                        onTap: () => ctr.coinOne(item),
+                      ),
+                      const SizedBox(height: 11),
+                      _ActionIcon(
+                        icon: item.isFaved
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        label: item.favCount > 0
+                            ? NumUtils.numFormat(item.favCount)
+                            : (item.isFaved ? '已收藏' : '收藏'),
+                        color: item.isFaved
+                            ? const Color(0xFFFF6699)
+                            : Colors.white,
+                        onTap: () => _handleFavTap(context),
+                        onLongPress: () =>
+                            _handleFavTap(context, isLongPress: true),
+                      ),
+                      const SizedBox(height: 11),
+                      _ActionIcon(
+                        icon: commentsOpen
+                            ? Icons.mode_comment_rounded
+                            : Icons.mode_comment_outlined,
+                        label: item.replyCount > 0
+                            ? NumUtils.numFormat(item.replyCount)
+                            : '评论',
+                        color: commentsOpen
+                            ? const Color(0xFFFF6699)
+                            : Colors.white,
+                        onTap: ctr.toggleSplitComments,
+                      ),
+                      const SizedBox(height: 11),
+                      _ActionIcon(
+                        icon: item.isWatchLater
+                            ? Icons.watch_later_rounded
+                            : Icons.watch_later_outlined,
+                        label: item.isWatchLater ? '已添加' : '稍后再看',
+                        color: item.isWatchLater
+                            ? const Color(0xFFFF6699)
+                            : Colors.white,
+                        onTap: () => ctr.toggleWatchLater(item),
+                      ),
+                      const SizedBox(height: 11),
+                      _ActionIcon(
+                        icon: Icons.not_interested_rounded,
+                        label: '屏蔽',
+                        onTap: () => _openDislikeSheet(context),
+                      ),
+                      const SizedBox(height: 11),
+                      _ActionIcon(
+                        icon: Icons.open_in_full_rounded,
+                        label: '详情',
+                        onTap: () => ctr.openFullVideoPage(item),
+                      ),
+                      const SizedBox(height: 11),
+                      _ActionIcon(
+                        icon: Icons.share_outlined,
+                        label: '分享',
+                        onTap: () => ctr.shareVideo(item),
+                      ),
+                    ],
+                  );
+                }),
+              ),
+            ),
           ),
 
           // 左下角 UP主与视频标题信息
@@ -548,7 +624,7 @@ class _ActionIcon extends StatelessWidget {
           Icon(
             icon,
             color: color,
-            size: 28,
+            size: 26,
             shadows: const [
               Shadow(color: Colors.black54, blurRadius: 6),
             ],
@@ -566,6 +642,199 @@ class _ActionIcon extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _StoryFavSheet extends StatefulWidget {
+  const _StoryFavSheet({
+    required this.controller,
+    required this.item,
+  });
+
+  final StoryFeedController controller;
+  final StoryFeedItem item;
+
+  @override
+  State<_StoryFavSheet> createState() => _StoryFavSheetState();
+}
+
+class _StoryFavSheetState extends State<_StoryFavSheet> {
+  LoadingState<FavFolderData> _state = LoadingState.loading();
+  final Set<int> _initialIds = <int>{};
+  final Set<int> _selectedIds = <int>{};
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _state = LoadingState.loading());
+    final res = await widget.controller.fetchFavFolders(widget.item);
+    if (!mounted) return;
+    _initialIds.clear();
+    _selectedIds.clear();
+    if (res case Success(:final response)) {
+      for (final folder in response.list ?? const <FavFolderInfo>[]) {
+        if (folder.favState == 1) {
+          _initialIds.add(folder.id);
+          _selectedIds.add(folder.id);
+        }
+      }
+    }
+    setState(() => _state = res);
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final addIds = _selectedIds.difference(_initialIds).toList();
+    final delIds = _initialIds.difference(_selectedIds).toList();
+    setState(() => _submitting = true);
+    final ok = await widget.controller.submitFavFolders(
+      widget.item,
+      addIds: addIds,
+      delIds: delIds,
+      hasAnyFaved: _selectedIds.isNotEmpty,
+    );
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    if (ok) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.62;
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Row(
+                children: [
+                  const Text(
+                    '选择收藏夹',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: _submitting ? null : _submit,
+                    child: const Text(
+                      '完成',
+                      style: TextStyle(
+                        color: Color(0xFFFF6699),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Flexible(
+                child: switch (_state) {
+                  Loading() => const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 36),
+                    child: CircularProgressIndicator(color: Colors.white70),
+                  ),
+                  Error(:final errMsg) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          errMsg ?? '加载收藏夹失败',
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _load,
+                          child: const Text('重试'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Success(:final response) => () {
+                    final list = response.list ?? const <FavFolderInfo>[];
+                    if (list.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 28),
+                        child: Text(
+                          '暂无可用收藏夹',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      );
+                    }
+                    return ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: list.length,
+                      itemBuilder: (context, index) {
+                        final folder = list[index];
+                        final checked = _selectedIds.contains(folder.id);
+                        return CheckboxListTile(
+                          value: checked,
+                          activeColor: const Color(0xFFFF6699),
+                          checkColor: Colors.white,
+                          side: const BorderSide(color: Colors.white54),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                          ),
+                          title: Text(
+                            folder.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${folder.mediaCount} 个内容 · ${BiliUtils.isPublicFavText(folder.attr)}',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                          onChanged: (val) {
+                            setState(() {
+                              if (val == true) {
+                                _selectedIds.add(folder.id);
+                              } else {
+                                _selectedIds.remove(folder.id);
+                              }
+                            });
+                          },
+                        );
+                      },
+                    );
+                  }(),
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
