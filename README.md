@@ -1,22 +1,17 @@
-<div align="center">
-  <img width="160" height="160" src="assets/images/logo/logo.png" alt="PiliPlus Logo" />
-  <h1>PiliPlus (Personal Fork)</h1>
-  <p>基于 <a href="https://github.com/bggRGjQaUbCoE/PiliPlus">PiliPlus</a> 二次定制的 Flutter 第三方 BiliBili 客户端</p>
-
   <p>
-    <a href="https://github.com/z12588c/c"><img src="https://img.shields.io/github/repo-size/z12588c/c" alt="Repo Size" /></a>
-    <a href="https://github.com/z12588c/c/releases"><img src="https://img.shields.io/github/v/release/z12588c/c?include_prereleases" alt="Release" /></a>
-    <a href="https://github.com/z12588c/c/blob/main/LICENSE"><img src="https://img.shields.io/github/license/z12588c/c" alt="License" /></a>
+    <a href="https://github.com/z12588c/A-better-Bilibili-client"><img src="https://img.shields.io/github/repo-size/z12588c/A-better-Bilibili-client" alt="Repo Size" /></a>
+    <a href="https://github.com/z12588c/A-better-Bilibili-client/releases"><img src="https://img.shields.io/github/v/release/z12588c/A-better-Bilibili-client?include_prereleases" alt="Release" /></a>
+    <a href="https://github.com/z12588c/A-better-Bilibili-client/blob/main/LICENSE"><img src="https://img.shields.io/github/license/z12588c/A-better-Bilibili-client" alt="License" /></a>
   </p>
-</div>
 
+</div>
 ## 🇨🇳 国内访问与高速下载镜像
 
-- **在线镜像浏览**：将仓库地址中的 `github.com` 替换为 `bgithub.xyz` 即可直接浏览仓库与 Releases（镜像主页：https://bgithub.xyz ）。
-- **Release 安装包高速下载**：复制 Releases 中任意安装包链接，粘贴到以下任一国内加速代理即可高速下载：
-  - https://gh-proxy.com/
-  - https://github.akams.cn/
-  - https://ghproxy.net/
+- **国内镜像下载站（自动测速选最快线路 + 常见问题速查）**：[https://z12588c.github.io/A-better-Bilibili-client/](https://z12588c.github.io/A-better-Bilibili-client/)
+- **Release 安装包手动加速**：复制 [Releases](https://github.com/z12588c/A-better-Bilibili-client/releases) 中任意安装包链接，在前面拼接以下任一代理前缀即可高速下载：
+  - `https://gh-proxy.com/`
+  - `https://github.akams.cn/`
+  - `https://ghproxy.net/`
 
 ---
 
