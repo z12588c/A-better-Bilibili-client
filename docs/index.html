@@ -146,14 +146,14 @@
       </div>
       <div class="probe-tip" id="probeTip">正在并行测速并自动选取最快可用线路...</div>
       <div class="mirror-bar" id="mirrorBar">
-        <button class="mirror-btn active" data-id="ghproxy" data-name="gh-proxy.com" data-prefix="https://gh-proxy.com/">
-          <span>gh-proxy.com</span><span class="ping" data-ping="ghproxy">测速中</span>
+        <button class="mirror-btn active" data-id="ghproxyorg" data-name="gh-proxy.org" data-prefix="https://gh-proxy.org/">
+          <span>gh-proxy.org</span><span class="ping" data-ping="ghproxyorg">测速中</span>
         </button>
-        <button class="mirror-btn" data-id="akams" data-name="github.akams.cn" data-prefix="https://github.akams.cn/">
-          <span>github.akams.cn</span><span class="ping" data-ping="akams">测速中</span>
+        <button class="mirror-btn" data-id="ghproxycom" data-name="gh-proxy.com" data-prefix="https://gh-proxy.com/">
+          <span>gh-proxy.com</span><span class="ping" data-ping="ghproxycom">测速中</span>
         </button>
-        <button class="mirror-btn" data-id="ghproxynet" data-name="ghproxy.net" data-prefix="https://ghproxy.net/">
-          <span>ghproxy.net</span><span class="ping" data-ping="ghproxynet">测速中</span>
+        <button class="mirror-btn" data-id="hkghproxy" data-name="hk.gh-proxy.org（香港）" data-prefix="https://hk.gh-proxy.org/">
+          <span>hk.gh-proxy.org</span><span class="ping" data-ping="hkghproxy">测速中</span>
         </button>
         <button class="mirror-btn" data-id="direct" data-name="GitHub 直连" data-prefix="">
           <span>GitHub 直连</span><span class="ping" data-ping="direct">测速中</span>
@@ -232,10 +232,10 @@
   <script>
     const OWNER = 'z12588c';
     const REPO = 'A-better-Bilibili-client';
-    const RAW_PROBE_TARGET = 'https://' + 'github.com/' + OWNER + '/' + REPO + '/raw/main/LICENSE';
+    const RAW_PROBE_TARGET = 'https://' + 'raw.githubusercontent.com/' + OWNER + '/' + REPO + '/main/LICENSE';
     
 
-    let currentPrefix = 'https://gh-proxy.com/';
+    let currentPrefix = 'https://gh-proxy.org/';
     let allReleases = [];
     let latestRelease = null;
 
@@ -273,15 +273,15 @@
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       const start = performance.now();
       try {
-        await fetch(targetUrl, { mode: 'no-cors', cache: 'no-store', signal: controller.signal });
-        clearTimeout(timer);
+        const res = await fetch(targetUrl, { cache: 'no-store', signal: controller.signal });
+        clearTimeout(timer); if (!res.ok) throw new Error('HTTP ' + res.status);
         const ms = Math.max(1, Math.round(performance.now() - start));
         badge.textContent = ms + 'ms';
         badge.className = 'ping ' + (ms < 800 ? 'fast' : 'mid');
         return { btn, ms, ok: true };
       } catch (_) {
         clearTimeout(timer);
-        badge.textContent = '超时';
+        badge.textContent = '不可用';
         badge.className = 'ping fail';
         return { btn, ms: Infinity, ok: false };
       }
@@ -345,24 +345,25 @@
     async function loadLatest() {
       const box = document.getElementById('releaseBox');
       const apiUrl = 'https://' + 'api.github.com/repos/' + OWNER + '/' + REPO + '/releases?per_page=15';
-      try {
-        const res = await fetch(apiUrl, { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const list = await res.json();
-        if (Array.isArray(list) && list.length > 0) {
-          allReleases = list
-            .filter(r => !r.draft)
-            .sort((a, b) => new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0));
-          if (allReleases.length > 0) {
-            latestRelease = allReleases[0];
-            renderRelease();
-            return;
+      const endpoints = [apiUrl, 'https://gh-proxy.org/' + apiUrl, 'https://gh-proxy.com/' + apiUrl];
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const list = await res.json();
+          if (Array.isArray(list) && list.length > 0) {
+            allReleases = list
+              .filter(r => !r.draft)
+              .sort((a, b) => new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0));
+            if (allReleases.length > 0) {
+              latestRelease = allReleases[0];
+              renderRelease();
+              return;
+            }
           }
-        }
-        box.textContent = '暂未检测到已发布的 Release，请点击下方 GitHub 原仓库查看。';
-      } catch (e) {
-        box.innerHTML = '当前网络无法直连 GitHub API，请点击下方 <strong>GitHub 原仓库</strong> 进入 Releases 页面复制安装包链接，再配合上方加速线路下载。';
+        } catch (_) {}
       }
+      box.innerHTML = '当前网络暂时无法拉取版本列表，请点击下方 <strong>GitHub 原仓库</strong> 查看 Releases。';
     }
 
     document.getElementById('mirrorBar').addEventListener('click', (e) => {
