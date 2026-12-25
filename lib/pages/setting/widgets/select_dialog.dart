@@ -151,6 +151,12 @@ class _CdnSelectDialogState extends State<CdnSelectDialog> {
   Future<void> _testAllCdnServices(BaseItem videoItem) async {
     for (final item in CDNService.values) {
       if (!mounted) break;
+      if (item == CDNService.auto) {
+        _cdnResList[item.index].value = VideoUtils.resolvedAutoCdn != null
+            ? '当前已优选：${VideoUtils.resolvedAutoCdn!.desc}'
+            : '选中后自动并行测速并选用最快可用节点';
+        continue;
+      }
       await _testSingleCdn(item, videoItem);
     }
   }
