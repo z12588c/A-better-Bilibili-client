@@ -1,9 +1,13 @@
+<div align="center">
+  <img width="160" height="160" src="assets/images/logo/logo.png" alt="PiliPlus Logo" />
+  <h1>PiliPlus (Personal Fork)</h1>
+  <p>基于 <a href="https://github.com/bggRGjQaUbCoE/PiliPlus">PiliPlus</a> 二次定制的 Flutter 第三方 BiliBili 客户端</p>
+
   <p>
     <a href="https://github.com/z12588c/A-better-Bilibili-client"><img src="https://img.shields.io/github/repo-size/z12588c/A-better-Bilibili-client" alt="Repo Size" /></a>
     <a href="https://github.com/z12588c/A-better-Bilibili-client/releases"><img src="https://img.shields.io/github/v/release/z12588c/A-better-Bilibili-client?include_prereleases" alt="Release" /></a>
     <a href="https://github.com/z12588c/A-better-Bilibili-client/blob/main/LICENSE"><img src="https://img.shields.io/github/license/z12588c/A-better-Bilibili-client" alt="License" /></a>
   </p>
-
 </div>
 ## 🇨🇳 国内访问与高速下载镜像
 
