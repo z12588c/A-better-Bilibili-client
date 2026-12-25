@@ -398,7 +398,7 @@ class HeaderControlState extends State<HeaderControl>
                     title: const Text('CDN 设置', style: titleStyle),
                     leading: const Icon(MdiIcons.cloudPlusOutline, size: 20),
                     subtitle: Text(
-                      '当前：${VideoUtils.cdnService.desc}，无法播放请切换',
+                      '当前：${VideoUtils.currentCdnDesc}，无法播放请切换',
                       style: subTitleStyle,
                     ),
                     onTap: () async {
@@ -412,7 +412,17 @@ class HeaderControlState extends State<HeaderControl>
                       if (result != null) {
                         VideoUtils.cdnService = result;
                         setting.put(SettingBoxKey.CDNService, result.name);
-                        SmartDialog.showToast('已设置为 ${result.desc}，正在重载视频');
+                        if (result == CDNService.auto) {
+                          SmartDialog.showToast('正在测速选取最佳视频 URL...');
+                          final best = await VideoUtils.probeBestCdn(
+                            sampleUrls:
+                                videoInfo.dash?.video?.firstOrNull?.playUrls,
+                            force: true,
+                          );
+                          SmartDialog.showToast('已自动优选 ${best.desc}，正在重载视频');
+                        } else {
+                          SmartDialog.showToast('已设置为 ${result.desc}，正在重载视频');
+                        }
                         videoDetailCtr.queryVideoUrl(fromReset: true);
                       }
                     },
