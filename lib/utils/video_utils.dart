@@ -1,14 +1,19 @@
+import 'dart:async' show unawaited;
+
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
+import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart'
     show AudioItem, VideoItem, FormatItem;
 import 'package:PiliPlus/models_new/live/live_room_play_info/codec.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 (String userAgent, String? referer) playerHeaders(bool grpc) {
@@ -20,6 +25,135 @@ abstract final class VideoUtils {
   static CDNService cdnService = Pref.defaultCDNService;
   static String? liveCdnUrl = Pref.liveCdnUrl;
   static bool disableAudioCDN = Pref.disableAudioCDN;
+
+  static CDNService? _resolvedAutoCdn;
+  static String? _lastAutoSpeedDesc;
+  static DateTime? _lastAutoProbeAt;
+  static Future<CDNService>? _autoProbeFuture;
+
+  static CDNService? get resolvedAutoCdn => _resolvedAutoCdn;
+
+  static String get currentCdnDesc {
+    if (cdnService == CDNService.auto) {
+      if (_resolvedAutoCdn != null) {
+        final speed = _lastAutoSpeedDesc != null ? ' · $_lastAutoSpeedDesc' : '';
+        return '自动选取最佳URL（当前：${_resolvedAutoCdn!.desc}$speed）';
+      }
+      return '自动选取最佳URL（待测速，暂用备用URL）';
+    }
+    return cdnService.desc;
+  }
+
+  static const List<CDNService> _autoProbeCandidates = [
+    CDNService.backupUrl,
+    CDNService.ali,
+    CDNService.cos,
+    CDNService.hw,
+    CDNService.tf_hw,
+    CDNService.tf_tx,
+    CDNService.alib,
+    CDNService.cosb,
+    CDNService.hwb,
+  ];
+
+  static Future<CDNService> probeBestCdn({
+    Iterable<String>? sampleUrls,
+    bool force = false,
+  }) {
+    if (!force &&
+        _resolvedAutoCdn != null &&
+        _lastAutoProbeAt != null &&
+        DateTime.now().difference(_lastAutoProbeAt!) <
+            const Duration(minutes: 30)) {
+      return Future.value(_resolvedAutoCdn!);
+    }
+    if (_autoProbeFuture != null) {
+      return _autoProbeFuture!;
+    }
+    final future = _runAutoProbe(sampleUrls: sampleUrls);
+    _autoProbeFuture = future;
+    future.whenComplete(() {
+      if (identical(_autoProbeFuture, future)) {
+        _autoProbeFuture = null;
+      }
+    });
+    return future;
+  }
+
+  static Future<CDNService> _runAutoProbe({
+    Iterable<String>? sampleUrls,
+  }) async {
+    List<String> urls = sampleUrls?.where((e) => e.isNotEmpty).toList() ?? [];
+    if (urls.isEmpty) {
+      try {
+        final result = await VideoHttp.videoUrl(
+          cid: 196018899,
+          bvid: 'BV1fK4y1t7hj',
+          qn: VideoQuality.high1080.code,
+          tryLook: false,
+          videoType: VideoType.ugc,
+        );
+        urls = result.dataOrNull?.dash?.video?.first.playUrls.toList() ?? [];
+      } catch (_) {}
+    }
+    if (urls.isEmpty) {
+      _resolvedAutoCdn ??= CDNService.backupUrl;
+      return _resolvedAutoCdn!;
+    }
+
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 4),
+        receiveTimeout: const Duration(seconds: 4),
+        headers: {
+          'user-agent': BrowserUa.pc,
+          'referer': HttpString.baseUrl,
+        },
+      ),
+    );
+
+    try {
+      final results = await Future.wait(
+        _autoProbeCandidates.map((candidate) async {
+          try {
+            final url = getCdnUrl(urls, defaultCDNService: candidate);
+            final start = DateTime.now().microsecondsSinceEpoch;
+            final res = await dio.get<List<int>>(
+              url,
+              options: Options(
+                responseType: ResponseType.bytes,
+                headers: const {'Range': 'bytes=0-524287'},
+                validateStatus: (code) =>
+                    code != null && code >= 200 && code < 300,
+              ),
+            );
+            final bytes = res.data?.length ?? 0;
+            final elapsedUs = DateTime.now().microsecondsSinceEpoch - start;
+            if (bytes <= 0 || elapsedUs <= 0) return null;
+            return (candidate, bytes / elapsedUs);
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+
+      CDNService best = CDNService.backupUrl;
+      double bestSpeed = -1;
+      for (final item in results) {
+        if (item != null && item.$2 > bestSpeed) {
+          best = item.$1;
+          bestSpeed = item.$2;
+        }
+      }
+      _resolvedAutoCdn = best;
+      _lastAutoProbeAt = DateTime.now();
+      _lastAutoSpeedDesc =
+          bestSpeed > 0 ? '${bestSpeed.toStringAsPrecision(3)}MB/s' : null;
+      return best;
+    } finally {
+      dio.close(force: true);
+    }
+  }
 
   static const _proxyTf = 'proxy-tf-all-ws.bilivideo.com';
 
@@ -37,6 +171,16 @@ abstract final class VideoUtils {
     bool isAudio = false,
   }) {
     defaultCDNService ??= cdnService;
+
+    if (defaultCDNService == CDNService.auto) {
+      if (_resolvedAutoCdn == null ||
+          _lastAutoProbeAt == null ||
+          DateTime.now().difference(_lastAutoProbeAt!) >
+              const Duration(minutes: 30)) {
+        unawaited(probeBestCdn(sampleUrls: urls));
+      }
+      defaultCDNService = _resolvedAutoCdn ?? CDNService.backupUrl;
+    }
 
     if (defaultCDNService == CDNService.baseUrl) {
       return urls.first;
