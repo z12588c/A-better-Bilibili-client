@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PiliPlus 定制版 · 国内镜像下载与常见问题</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #181b22;
+      --border: #272c38;
+      --text: #eef1f6;
+      --muted: #9aa3b2;
+      --accent: #fb7299;
+      --accent-soft: rgba(251, 114, 153, 0.14);
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+    .hero {
+      background: linear-gradient(135deg, #1d1824 0%, #161a24 100%);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px 20px;
+      margin-bottom: 18px;
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 22px; }
+    .hero p { margin: 0; color: var(--muted); font-size: 14px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .badge {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(251,114,153,0.3);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    h2 { margin: 0 0 12px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+    .mirror-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .mirror-btn {
+      cursor: pointer; border: 1px solid var(--border); background: #12151b; color: var(--text);
+      padding: 7px 12px; border-radius: 10px; font-size: 13px; transition: .15s;
+    }
+    .mirror-btn.active {
+      border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600;
+    }
+    .release-meta { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+    .asset-list { display: grid; gap: 10px; }
+    .asset-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: #12151b; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+      flex-wrap: wrap;
+    }
+    .asset-name { font-size: 14px; font-weight: 600; word-break: break-all; }
+    .asset-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .tag {
+      display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px;
+      margin-left: 6px; background: rgba(52, 211, 153, 0.15); color: var(--ok);
+    }
+    .dl-btn {
+      text-decoration: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+      padding: 8px 14px; border-radius: 10px; white-space: nowrap;
+    }
+    .dl-btn:hover { opacity: 0.9; }
+    .links-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 13px; }
+    .links-row a { color: var(--accent); text-decoration: none; }
+    .search-box {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: #12151b; color: var(--text); font-size: 14px; margin-bottom: 12px; outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    details {
+      background: #12151b; border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; margin-bottom: 10px;
+    }
+    summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+    .faq-list { margin: 10px 0 0; padding-left: 18px; color: #d5dce6; font-size: 13.5px; }
+    .faq-list li { margin-bottom: 8px; }
+    .faq-list strong { color: #fff; }
+    code {
+      background: #232834; padding: 1px 6px; border-radius: 5px; font-size: 12.5px; color: #ffb3c6;
+    }
+    .status { font-size: 13px; color: var(--muted); padding: 8px 0; }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <h1>PiliPlus 定制版 · 国内镜像下载站</h1>
+      <p>A-better-Bilibili-client 国内免梯高速下载入口与基础问题固定解法</p>
+      <div class="badges">
+        <span class="badge">刷视频 Story Feed</span>
+        <span class="badge">液态玻璃 Liquid Glass</span>
+        <span class="badge">果冻模式 Jelly Mode</span>
+        <span class="badge">双语字幕翻译</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>⚡ 选择下载加速线路</h2>
+      <div class="mirror-bar" id="mirrorBar">
+        <button class="mirror-btn active" data-prefix="https://gh-proxy.com/">线路 1：gh-proxy.com（推荐）</button>
+        <button class="mirror-btn" data-prefix="https://github.akams.cn/">线路 2：github.akams.cn</button>
+        <button class="mirror-btn" data-prefix="https://ghproxy.net/">线路 3：ghproxy.net</button>
+        <button class="mirror-btn" data-prefix="">线路 4：GitHub 直连</button>
+      </div>
+      <div id="releaseBox" class="status">正在拉取最新版本安装包列表...</div>
+      <div class="links-row">
+        <a id="mirrorRepoLink" href="https://bgithub.xyz" target="_blank" rel="noopener">国内镜像浏览仓库（bgithub.xyz）</a>
+        <a href="https://github.com/z12588c/A-better-Bilibili-client/" target="_blank" rel="noopener">GitHub 原仓库</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>🛠️ 基础问题固定解法（FAQ）</h2>
+      <input class="search-box" id="faqSearch" type="search" placeholder="输入关键词速查，如：黑屏、省流、收藏、签名、字幕、卡顿..." />
+      <div id="faqContainer">
+        <details open>
+          <summary>1. 安装与登录</summary>
+          <ul class="faq-list">
+            <li><strong>提示「应用未安装 / 签名冲突」</strong>：卸载原版 PiliPlus 或旧签名版本后重装（先在设置里做 WebDAV 备份）。</li>
+            <li><strong>Android 不知道下哪个包</strong>：手机/平板统一选 <code>arm64-v8a</code>；老旧 32 位选 <code>armeabi-v7a</code>；模拟器选 <code>x86_64</code>。</li>
+            <li><strong>无法点赞、投币、收藏、稍后再看</strong>：在「我的」页面完成 B 站账号登录（推荐扫码登录）。</li>
+            <li><strong>触发风控（-352 / -412 / 推荐流空白）</strong>：切换网络或关闭代理节点，重新登录刷新凭证，避免短时间高频下拉刷新。</li>
+          </ul>
+        </details>
+        <details open>
+          <summary>2. 视频播放与画质</summary>
+          <ul class="faq-list">
+            <li><strong>黑屏有声 / 绿屏 / 花屏 / 硬解崩溃</strong>：进入 <strong>设置 → 播放器设置</strong>，关闭「硬件解码」或切换为 <code>auto-safe</code> / 软解。</li>
+            <li><strong>最高只能看 480P / 720P</strong>：确认已登录账号；1080P60 / 4K / 杜比需大会员权限，并在播放器设置调高默认画质。</li>
+            <li><strong>拖动进度条卡顿或加载慢</strong>：在播放器设置切换 CDN 节点，或老设备关闭 AV1，优先 HEVC/AVC。</li>
+            <li><strong>音画不同步 / 偶发无声</strong>：Android 端在播放器设置切换音频输出（<code>AudioTrack</code> / <code>OpenSL</code>），或暂停重播一次。</li>
+          </ul>
+        </details>
+        <details open>
+          <summary>3. 刷视频（Story Feed）</summary>
+          <ul class="faq-list">
+            <li><strong>出门用流量耗流太快</strong>：右上角设置图标 → 开启 <strong>「省流模式」</strong>（关闭后台预加载、压低缓冲并封顶 720P）。</li>
+            <li><strong>画面卡住 / 视频流解析失败</strong>：点屏幕中央 <strong>「重试播放」</strong> 或上滑切下一条；频繁出现则把「优先画质上限」降到 1080P / 720P。</li>
+            <li><strong>误触清屏找不到按钮</strong>：点顶部 <strong>「退出清屏」</strong> 胶囊按钮，或在右上角设置中关闭「清屏模式」。</li>
+            <li><strong>误屏蔽了 UP 主</strong>：点右侧 <strong>「屏蔽」</strong> → 选择 <strong>「清空已屏蔽的 UP 主」</strong>。</li>
+            <li><strong>收藏选文件夹 / 一键收藏</strong>：未开全局快速收藏时点按选夹、长按一键收藏默认夹；已开启快速收藏时相反。</li>
+            <li><strong>关闭手机端分屏评论</strong>：再点右侧 <strong>「评论」</strong> 图标、点评论区关闭按钮，或按系统返回键。</li>
+            <li><strong>单集循环 / 自动连播切换</strong>：点顶部 <strong>「自动连播」</strong> 胶囊即可切换。</li>
+          </ul>
+        </details>
+        <details>
+          <summary>4. 外观特效（液态玻璃 &amp; 果冻模式）</summary>
+          <ul class="faq-list">
+            <li><strong>开启后掉帧发热</strong>：进入 <strong>设置 → 外观设置</strong>，先关闭 <strong>「液态玻璃外观 (Liquid Glass)」</strong>，仍卡顿再关闭 <strong>「果冻模式 (Jelly Mode)」</strong>。</li>
+            <li><strong>刷视频背景太晃或偏耗电</strong>：右上角刷视频设置 → 背景样式切换为 <strong>「纯黑背景」</strong>。</li>
+          </ul>
+        </details>
+        <details>
+          <summary>5. 双语字幕翻译</summary>
+          <ul class="faq-list">
+            <li><strong>没有双语字幕</strong>：确认原视频本身至少有一条 CC 字幕轨（无 CC 字幕无法翻译）。</li>
+            <li><strong>免费 Google 翻译超时</strong>：国内直连环境请改用自定义 OpenAI 兼容接口。</li>
+            <li><strong>自定义 OpenAI 接口报错</strong>：固定查三项——<code>Base URL</code> 是否含 <code>/v1</code>、Key 是否有余额/权限、模型名是否完全一致。</li>
+          </ul>
+        </details>
+        <details>
+          <summary>6. 弹幕与数据同步</summary>
+          <ul class="faq-list">
+            <li><strong>刷视频看不到弹幕</strong>：点顶部弹幕图标开启，并检查全局弹幕屏蔽词设置。</li>
+            <li><strong>观看历史未同步</strong>：确保主账号已登录且未开启无痕模式。</li>
+            <li><strong>换设备迁移配置</strong>：在设置中使用 <strong>WebDAV 备份/恢复</strong> 一键同步。</li>
+          </ul>
+        </details>
+      </div>
+    </section>
+
+    <footer>PiliPlus Personal Fork · 支持 GitHub Pages 与 Cloudflare Pages（发布目录：docs）一键部署</footer>
+  </div>
+
+  <script>
+    const OWNER = 'z12588c';
+    const REPO = 'A-better-Bilibili-client';
+    document.getElementById('mirrorRepoLink').href = 'https://bgithub.xyz/' + OWNER + '/' + REPO;
+
+    let currentPrefix = 'https://gh-proxy.com/';
+    let latestRelease = null;
+
+    function fmtSize(bytes) {
+      if (!bytes) return '';
+      const mb = bytes / (1024 * 1024);
+      return mb >= 1 ? mb.toFixed(1) + ' MB' : (bytes / 1024).toFixed(0) + ' KB';
+    }
+
+    function detectTag(name) {
+      const lower = name.toLowerCase();
+      if (lower.includes('arm64-v8a')) return '推荐 · 手机/平板';
+      if (lower.includes('win') || lower.endsWith('.exe') || lower.includes('windows')) return 'Windows 电脑';
+      if (lower.includes('armeabi-v7a')) return '老旧 32 位安卓';
+      if (lower.includes('x86_64')) return '模拟器 / x64';
+      return '';
+    }
+
+    function renderRelease() {
+      const box = document.getElementById('releaseBox');
+      if (!latestRelease) return;
+      const assets = latestRelease.assets || [];
+      const pub = latestRelease.published_at ? latestRelease.published_at.slice(0, 10) : '';
+      let html = '<div class="release-meta">最新版本：<strong>' + (latestRelease.tag_name || latestRelease.name) + '</strong>' + (pub ? ' · 发布于 ' + pub : '') + '</div>';
+      if (!assets.length) {
+        html += '<div class="status">当前版本暂无附件，请前往镜像仓库查看。</div>';
+      } else {
+        html += '<div class="asset-list">';
+        for (const a of assets) {
+          const tag = detectTag(a.name);
+          const url = currentPrefix ? (currentPrefix + a.browser_download_url) : a.browser_download_url;
+          html += '<div class="asset-item"><div><div class="asset-name">' + a.name + (tag ? '<span class="tag">' + tag + '</span>' : '') + '</div><div class="asset-sub">' + fmtSize(a.size) + '</div></div><a class="dl-btn" href="' + url + '" target="_blank" rel="noopener">加速下载</a></div>';
+        }
+        html += '</div>';
+      }
+      box.innerHTML = html;
+    }
+
+    async function loadLatest() {
+      const box = document.getElementById('releaseBox');
+      const apiUrl = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/releases?per_page=1';
+      try {
+        const res = await fetch(apiUrl);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const list = await res.json();
+        if (Array.isArray(list) && list.length > 0) {
+          latestRelease = list[0];
+          renderRelease();
+          return;
+        }
+        box.textContent = '暂未检测到已发布的 Release，请点击下方镜像链接查看仓库。';
+      } catch (e) {
+        box.innerHTML = '当前网络无法直连 GitHub API，请点击下方 <strong>国内镜像浏览仓库（bgithub.xyz）</strong> 获取安装包链接，再配合上方加速线路下载。';
+      }
+    }
+
+    document.getElementById('mirrorBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('.mirror-btn');
+      if (!btn) return;
+      document.querySelectorAll('.mirror-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentPrefix = btn.dataset.prefix;
+      renderRelease();
+    });
+
+    document.getElementById('faqSearch').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#faqContainer details').forEach(det => {
+        let any = false;
+        det.querySelectorAll('li').forEach(li => {
+          const hit = !q || li.textContent.toLowerCase().includes(q);
+          li.style.display = hit ? '' : 'none';
+          if (hit) any = true;
+        });
+        det.style.display = any ? '' : 'none';
+        if (q && any) det.open = true;
+      });
+    });
+
+    loadLatest();
+  </script>
+</body>
+</html>
