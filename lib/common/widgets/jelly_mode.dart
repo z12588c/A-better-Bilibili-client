@@ -125,40 +125,41 @@ class JellyPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) {
-        final t = animation.value.clamp(0.0, 1.0);
-        if (t >= 0.999) return child!;
-        final isReverse = animation.status == AnimationStatus.reverse;
-        if (isReverse) {
-          final curveT = Curves.easeInCubic.transform(t);
-          return Opacity(
-            opacity: curveT,
-            child: Transform.scale(
+    final fadeAnim = animation.drive(
+      CurveTween(curve: const Interval(0.0, 0.65, curve: Curves.easeOut)),
+    );
+    return FadeTransition(
+      opacity: fadeAnim,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) {
+          final t = animation.value.clamp(0.0, 1.0);
+          if (t >= 0.999) return child!;
+          final isReverse = animation.status == AnimationStatus.reverse;
+          if (isReverse) {
+            final curveT = Curves.easeInCubic.transform(t);
+            return Transform.scale(
               scale: 0.94 + 0.06 * curveT,
+              filterQuality: FilterQuality.low,
               child: child,
-            ),
-          );
-        }
+            );
+          }
 
-        // 入场：先微微压扁再弹起过冲，最后 Q 弹回稳
-        final opacity = Curves.easeOut.transform((t * 1.6).clamp(0.0, 1.0));
-        final overshoot = Curves.easeOutBack.transform(t);
-        final wobble = math.sin(t * math.pi * 2.5) * (1.0 - t) * 0.032;
-        final scaleX = (0.90 + 0.10 * overshoot) + wobble;
-        final scaleY = (0.90 + 0.10 * overshoot) - wobble * 0.85;
+          // 入场：先微微压扁再弹起过冲，最后 Q 弹回稳
+          final overshoot = Curves.easeOutBack.transform(t);
+          final wobble = math.sin(t * math.pi * 2.5) * (1.0 - t) * 0.032;
+          final scaleX = (0.90 + 0.10 * overshoot) + wobble;
+          final scaleY = (0.90 + 0.10 * overshoot) - wobble * 0.85;
 
-        return Opacity(
-          opacity: opacity,
-          child: Transform(
+          return Transform(
             alignment: Alignment.center,
             transform: Matrix4.diagonal3Values(scaleX, scaleY, 1.0),
+            filterQuality: FilterQuality.low,
             child: child,
-          ),
-        );
-      },
-      child: child,
+          );
+        },
+        child: RepaintBoundary(child: child),
+      ),
     );
   }
 }
@@ -344,28 +345,32 @@ class _JellyAppWrapperState extends State<JellyAppWrapper>
                   return Transform(
                     alignment: _pivot,
                     transform: Matrix4.diagonal3Values(scaleX, scaleY, 1.0),
+                    filterQuality: FilterQuality.low,
                     child: child,
                   );
                 },
-                child: widget.child,
+                child: RepaintBoundary(child: widget.child),
               ),
               Positioned.fill(
                 child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: _rippleCtrl,
-                    builder: (context, _) {
-                      if (!_rippleCtrl.isAnimating &&
-                          _rippleCtrl.value == 0.0) {
-                        return const SizedBox.shrink();
-                      }
-                      return CustomPaint(
-                        painter: _JellyRipplePainter(
-                          center: _ripplePos,
-                          progress: _rippleCtrl.value,
-                          color: cs.primary,
-                        ),
-                      );
-                    },
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _rippleCtrl,
+                      builder: (context, _) {
+                        if (!_rippleCtrl.isAnimating &&
+                            _rippleCtrl.value == 0.0) {
+                          return const SizedBox.shrink();
+                        }
+                        return CustomPaint(
+                          willChange: true,
+                          painter: _JellyRipplePainter(
+                            center: _ripplePos,
+                            progress: _rippleCtrl.value,
+                            color: cs.primary,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -388,6 +393,9 @@ class _JellyRipplePainter extends CustomPainter {
   final double progress;
   final Color color;
 
+  static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Paint _strokePaint = Paint()..style = PaintingStyle.stroke;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (progress <= 0.0 || progress >= 1.0) return;
@@ -406,16 +414,13 @@ class _JellyRipplePainter extends CustomPainter {
       height: ry * 2,
     );
 
-    final fillPaint = Paint()
-      ..color = color.withValues(alpha: 0.16 * fade)
-      ..style = PaintingStyle.fill;
-    canvas.drawOval(rect, fillPaint);
+    _fillPaint.color = color.withValues(alpha: 0.16 * fade);
+    canvas.drawOval(rect, _fillPaint);
 
-    final strokePaint = Paint()
+    _strokePaint
       ..color = color.withValues(alpha: 0.38 * fade)
-      ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0 * (1.0 - t * 0.5);
-    canvas.drawOval(rect, strokePaint);
+    canvas.drawOval(rect, _strokePaint);
   }
 
   @override
@@ -530,10 +535,11 @@ class _JellyBounceBoxState extends State<JellyBounceBox>
         return Transform(
           alignment: Alignment.center,
           transform: Matrix4.diagonal3Values(scaleX, scaleY, 1.0),
+          filterQuality: FilterQuality.low,
           child: child,
         );
       },
-      child: content,
+      child: RepaintBoundary(child: content),
     );
   }
 }
