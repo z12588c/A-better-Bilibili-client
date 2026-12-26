@@ -334,9 +334,13 @@ class _StoryFeedPageState extends State<StoryFeedPage>
 
 /// 呼吸动态光晕背景：对视频封面做超高斯模糊 + 暗化 + 柔和呼吸缩放，避免生硬的锐利封面穿帮。
 class _BreathingCoverBackdrop extends StatefulWidget {
-  const _BreathingCoverBackdrop({required this.coverUrl});
+  const _BreathingCoverBackdrop({
+    required this.coverUrl,
+    required this.active,
+  });
 
   final String coverUrl;
+  final bool active;
 
   @override
   State<_BreathingCoverBackdrop> createState() =>
@@ -346,6 +350,9 @@ class _BreathingCoverBackdrop extends StatefulWidget {
 class _BreathingCoverBackdropState extends State<_BreathingCoverBackdrop>
     with SingleTickerProviderStateMixin {
   late final AnimationController _anim;
+  late final CurvedAnimation _curved;
+  late final Animation<double> _scaleAnim;
+  late final Animation<double> _opacityAnim;
 
   @override
   void initState() {
@@ -353,11 +360,30 @@ class _BreathingCoverBackdropState extends State<_BreathingCoverBackdrop>
     _anim = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 4800),
-    )..repeat(reverse: true);
+    );
+    _curved = CurvedAnimation(parent: _anim, curve: Curves.easeInOutSine);
+    _scaleAnim = Tween<double>(begin: 1.12, end: 1.22).animate(_curved);
+    _opacityAnim = Tween<double>(begin: 0.42, end: 0.66).animate(_curved);
+    if (widget.active) {
+      _anim.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _BreathingCoverBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) {
+      if (widget.active) {
+        _anim.repeat(reverse: true);
+      } else {
+        _anim.stop();
+      }
+    }
   }
 
   @override
   void dispose() {
+    _curved.dispose();
     _anim.dispose();
     super.dispose();
   }
@@ -365,24 +391,23 @@ class _BreathingCoverBackdropState extends State<_BreathingCoverBackdrop>
   @override
   Widget build(BuildContext context) {
     return ClipRect(
-      child: AnimatedBuilder(
-        animation: _anim,
-        builder: (context, child) {
-          final t = Curves.easeInOutSine.transform(_anim.value);
-          final scale = 1.12 + t * 0.10;
-          final opacity = 0.42 + t * 0.24;
-          return Transform.scale(
-            scale: scale,
-            child: Opacity(opacity: opacity, child: child),
-          );
-        },
-        child: RepaintBoundary(
-          child: ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: NetworkImgLayer.adaptive(
-              src: widget.coverUrl,
-              fit: BoxFit.cover,
-              borderRadius: BorderRadius.zero,
+      child: ScaleTransition(
+        scale: _scaleAnim,
+        filterQuality: FilterQuality.low,
+        child: FadeTransition(
+          opacity: _opacityAnim,
+          child: RepaintBoundary(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 16,
+                sigmaY: 16,
+                tileMode: TileMode.clamp,
+              ),
+              child: NetworkImgLayer.adaptive(
+                src: widget.coverUrl,
+                fit: BoxFit.cover,
+                borderRadius: BorderRadius.zero,
+              ),
             ),
           ),
         ),
@@ -424,7 +449,7 @@ class _StoryFeedSlide extends StatelessWidget {
               if (controller.bgMode.value != 1) {
                 return const SizedBox.shrink();
               }
-              return _BreathingCoverBackdrop(coverUrl: item.cover!);
+              return _BreathingCoverBackdrop(coverUrl: item.cover!, active: isActive);
             }),
 
           // 首帧加载前的封面占位（严格按原比例居中显示，开始播放后淡出隐藏）
@@ -450,12 +475,14 @@ class _StoryFeedSlide extends StatelessWidget {
               final vc = controller.videoController.value;
               final fit = controller.resolveBoxFit(item);
               if (vc == null) return const SizedBox.shrink();
-              return FittedBox(
-                fit: fit,
-                clipBehavior: Clip.hardEdge,
-                child: SimpleVideo(
-                  key: ValueKey(vc),
-                  controller: vc,
+              return RepaintBoundary(
+                child: FittedBox(
+                  fit: fit,
+                  clipBehavior: Clip.hardEdge,
+                  child: SimpleVideo(
+                    key: ValueKey(vc),
+                    controller: vc,
+                  ),
                 ),
               );
             }),
@@ -468,10 +495,12 @@ class _StoryFeedSlide extends StatelessWidget {
               }
               final cid = controller.currentCid.value ?? item.cid;
               if (cid == null) return const SizedBox.shrink();
-              return StoryDanmakuOverlay(
-                key: ValueKey(cid),
-                controller: controller,
-                cid: cid,
+              return RepaintBoundary(
+                child: StoryDanmakuOverlay(
+                  key: ValueKey(cid),
+                  controller: controller,
+                  cid: cid,
+                ),
               );
             }),
 
