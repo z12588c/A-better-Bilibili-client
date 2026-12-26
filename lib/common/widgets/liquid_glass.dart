@@ -144,15 +144,17 @@ class LiquidGlassBackground extends StatelessWidget {
             const Color(0xFFEEF3FA),
           );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [baseTop, baseMid, baseBottom],
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [baseTop, baseMid, baseBottom],
+          ),
         ),
+        child: child,
       ),
-      child: child,
     );
   }
 }
@@ -192,29 +194,30 @@ class LiquidGlassContainer extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.22)
         : Colors.white.withValues(alpha: 0.85);
 
-    Widget content = ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            borderRadius: borderRadius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [topColor, bottomColor],
-            ),
-            border: Border.all(color: borderColor, width: 1.0),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.08),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
+    final effectiveBlur = blur.clamp(0.0, 14.0);
+
+    Widget content = RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: effectiveBlur,
+            sigmaY: effectiveBlur,
+            tileMode: TileMode.clamp,
           ),
-          child: child,
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              borderRadius: borderRadius,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [topColor, bottomColor],
+              ),
+              border: Border.all(color: borderColor, width: 1.0),
+            ),
+            child: child,
+          ),
         ),
       ),
     );
