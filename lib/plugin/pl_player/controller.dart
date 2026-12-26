@@ -1053,7 +1053,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
             }
           }
         } else {
-          playerStatus = .paused;
+          if (!player.state.completed) {
+            playerStatus = .paused;
+          }
           _startWakeLockTimer();
           _disableAutoEnterPip();
           _updateIOSPip();
@@ -1073,6 +1075,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       stream.completed.listen((bool completed) {
         if (completed) {
           playerStatus = .completed;
+          if (!isLive && duration.value > 0) {
+            position.value = duration.value;
+          }
           _startWakeLockTimer();
 
           for (final element in _statusListeners) {
@@ -1385,8 +1390,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   }
 
   bool get isCompleted =>
+      playerStatus.isCompleted ||
       videoPlayerController!.state.completed ||
-      durationInMilliseconds - positionInMilliseconds <= 50;
+      (durationInMilliseconds > 0 &&
+          durationInMilliseconds - positionInMilliseconds <= 50);
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
