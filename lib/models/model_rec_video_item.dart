@@ -13,17 +13,25 @@ abstract class BaseRcmdVideoItemModel extends BaseVideoItemModel {
 
 class RcmdVideoItemModel extends BaseRcmdVideoItemModel {
   RcmdVideoItemModel.fromJson(Map<String, dynamic> json) {
-    aid = json["id"];
+    final roomInfo = json["room_info"] as Map<String, dynamic>?;
+    aid = json["id"] ?? roomInfo?["room_id"];
+    param = roomInfo?["room_id"] ?? json["id"];
     bvid = json["bvid"];
     cid = json["cid"];
     goto = json["goto"];
     uri = json["uri"];
-    cover = json["pic"];
-    title = json["title"];
-    duration = json["duration"];
+    cover = json["pic"] ?? roomInfo?["cover"] ?? '';
+    title = json["title"] ?? roomInfo?["title"] ?? '';
+    duration = json["duration"] ?? 0;
     pubdate = json["pubdate"];
-    owner = Owner.fromJson(json["owner"]);
-    stat = Stat.fromJson(json["stat"]);
+    owner = json["owner"] != null
+        ? Owner.fromJson(json["owner"])
+        : Owner(
+            mid: roomInfo?["uid"],
+            name: roomInfo?["uname"] ?? '',
+            face: roomInfo?["face"],
+          );
+    stat = Stat.fromJson(json["stat"] ?? const {});
     isFollowed = json["is_followed"] == 1;
     // rcmdReason = json["rcmd_reason"] != null
     //     ? RcmdReason.fromJson(json["rcmd_reason"])
