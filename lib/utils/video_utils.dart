@@ -27,11 +27,53 @@ abstract final class VideoUtils {
   static bool disableAudioCDN = Pref.disableAudioCDN;
 
   static CDNService? _resolvedAutoCdn;
+   static List<CDNService> _rankedAutoCdns = const [];
+    static final Map<CDNService, int> _cdnFailureCount = {};
   static String? _lastAutoSpeedDesc;
   static DateTime? _lastAutoProbeAt;
   static Future<CDNService>? _autoProbeFuture;
 
   static CDNService? get resolvedAutoCdn => _resolvedAutoCdn;
+
+    static CDNService get activeCdn => cdnService == CDNService.auto
+      ? (_resolvedAutoCdn ?? CDNService.backupUrl)
+      : cdnService;
+
+  /// 获取当前线路加载失败时的候选回退线路列表（按测速排序 + 备用/基础/主流节点去重）
+  static List<CDNService> getFallbackCdns({CDNService? exclude}) {
+    final primary = exclude ?? activeCdn;
+    final candidates = <CDNService>[
+      if (cdnService == CDNService.auto) ..._rankedAutoCdns,
+      CDNService.backupUrl,
+      CDNService.baseUrl,
+      CDNService.ali,
+      CDNService.cos,
+      CDNService.hw,
+    ];
+    final seen = <CDNService>{primary, CDNService.auto};
+    return [
+      for (final c in candidates)
+        if (seen.add(c)) c,
+    ];
+  }
+
+  /// 上报某条 CDN 线路加载失败：连续失败 2 次时自动将智能测速首选降级到次优节点
+  static void reportCdnFailure(CDNService failedCdn) {
+    if (cdnService != CDNService.auto) return;
+    final count = (_cdnFailureCount[failedCdn] ?? 0) + 1;
+    _cdnFailureCount[failedCdn] = count;
+    if (failedCdn == _resolvedAutoCdn && count >= 2) {
+      CDNService? next;
+      for (final c in _rankedAutoCdns) {
+        if (c != failedCdn && (_cdnFailureCount[c] ?? 0) < 2) {
+          next = c;
+          break;
+        }
+      }
+      _resolvedAutoCdn = next ?? CDNService.backupUrl;
+      _lastAutoSpeedDesc = null;
+    }
+  }
 
   static String get currentCdnDesc {
     if (cdnService == CDNService.auto) {
@@ -127,9 +169,17 @@ abstract final class VideoUtils {
                     code != null && code >= 200 && code < 300,
               ),
             );
+             final contentType =
+                res.headers.value(Headers.contentTypeHeader)?.toLowerCase() ??
+                '';
+            if (contentType.contains('text/html') ||
+                contentType.contains('text/plain') ||
+                contentType.contains('application/json')) {
+              return null;
+            }
             final bytes = res.data?.length ?? 0;
             final elapsedUs = DateTime.now().microsecondsSinceEpoch - start;
-            if (bytes <= 0 || elapsedUs <= 0) return null;
+            if (bytes < 4096 || elapsedUs <= 0) return null;
             return (candidate, bytes / elapsedUs);
           } catch (_) {
             return null;
@@ -137,14 +187,13 @@ abstract final class VideoUtils {
         }),
       );
 
-      CDNService best = CDNService.backupUrl;
-      double bestSpeed = -1;
-      for (final item in results) {
-        if (item != null && item.$2 > bestSpeed) {
-          best = item.$1;
-          bestSpeed = item.$2;
-        }
-      }
+      final valid = results.whereType<(CDNService, double)>().toList()
+        ..sort((a, b) => b.$2.compareTo(a.$2));
+      _rankedAutoCdns = valid.map((e) => e.$1).toList();
+      _cdnFailureCount.clear();
+      final CDNService best =
+          valid.isNotEmpty ? valid.first.$1 : CDNService.backupUrl;
+      final double bestSpeed = valid.isNotEmpty ? valid.first.$2 : -1;
       _resolvedAutoCdn = best;
       _lastAutoProbeAt = DateTime.now();
       _lastAutoSpeedDesc =
