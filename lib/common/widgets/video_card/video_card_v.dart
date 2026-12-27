@@ -35,6 +35,14 @@ class VideoCardV extends StatelessWidget {
       case 'bangumi':
         PageUtils.viewPgc(epId: videoItem.param!);
         break;
+      case 'live':
+        final roomId = videoItem.param ?? videoItem.aid;
+        if (roomId != null) {
+          PageUtils.toLiveRoom(roomId);
+        } else if (videoItem.uri?.isNotEmpty == true) {
+          PiliScheme.routePushFromUrl(videoItem.uri!);
+        }
+        break;
       case 'av':
         var bvid = videoItem.bvid ?? IdUtils.av2bv(videoItem.aid!);
         var cid = videoItem.cid;
@@ -108,7 +116,15 @@ class VideoCardV extends StatelessWidget {
                         borderRadius: const .vertical(top: .circular(12)),
                       ),
                     ),
-                    if (videoItem.duration > 0)
+                    if (videoItem.goto == 'live')
+                      const PBadge(
+                        bottom: 6,
+                        right: 7,
+                        size: .small,
+                        type: .primary,
+                        text: '直播中',
+                      )
+                    else if (videoItem.duration > 0)
                       PBadge(
                         bottom: 6,
                         right: 7,
@@ -179,6 +195,14 @@ class VideoCardV extends StatelessWidget {
                 if (videoItem.goto == 'picture')
                   const PBadge(
                     text: '动态',
+                    isStack: false,
+                    size: .small,
+                    type: .line_primary,
+                    fontSize: 9,
+                  ),
+                if (videoItem.goto == 'live')
+                  const PBadge(
+                    text: '直播',
                     isStack: false,
                     size: .small,
                     type: .line_primary,
