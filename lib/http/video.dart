@@ -47,6 +47,7 @@ import 'package:protobuf/protobuf.dart';
 abstract final class VideoHttp {
   static RegExp zoneRegExp = RegExp(Pref.banWordForZone, caseSensitive: false);
   static bool enableFilter = zoneRegExp.pattern.isNotEmpty;
+  static bool enableRcmdLive = Pref.enableRcmdLive;
 
   // 首页推荐视频
   //
@@ -106,19 +107,25 @@ abstract final class VideoHttp {
   }
 
   static bool _filterWebRcmd(dynamic i) {
-    if (i['goto'] != 'av') return true;
-    if (i['owner'] != null &&
-        GlobalData().blackMids.contains(i['owner']['mid'])) {
+    final goto = i['goto'];
+    if (goto != 'av' && !(enableRcmdLive && goto == 'live')) return true;
+    final mid = i['owner']?['mid'] ?? i['room_info']?['uid'];
+    if (mid != null && GlobalData().blackMids.contains(mid)) {
       return true;
     }
     return false;
   }
 
   static bool _filterAppRcmd(dynamic i) {
-    if (i['card_goto'] == 'ad_av' ||
-        i['card_goto'] == 'ad_web_s' ||
+    final cardGoto = i['card_goto'];
+    final goto = i['goto'];
+    if (!enableRcmdLive && (cardGoto == 'live' || goto == 'live')) {
+      return true;
+    }
+    if (cardGoto == 'ad_av' ||
+        cardGoto == 'ad_web_s' ||
         i['ad_info'] != null ||
-        i['can_play'] != 1) {
+        (cardGoto != 'live' && i['can_play'] != 1)) {
       return true;
     }
     if (i['args'] != null &&
