@@ -65,8 +65,24 @@ class DownloadPanel extends StatefulWidget {
 class _DownloadPanelState extends State<DownloadPanel> {
   final DownloadService _downloadService = Get.find<DownloadService>();
   final ListController _listController = ListController();
+  late final Worker _queueWorker;
 
   late final cidSet = widget.cidSet;
+
+  void _syncCidSet() {
+    cidSet
+      ..clear()
+      ..addAll(
+        _downloadService.downloadList
+            .followedBy(_downloadService.waitDownloadQueue)
+            .map((e) => e.cid),
+      );
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+
   VideoQuality _quality = VideoQuality.fromCode(Pref.defaultVideoQa);
   AudioQuality _audioQuality = AudioQuality.fromCode(Pref.defaultAudioQa);
 
@@ -81,6 +97,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
   @override
   void initState() {
     super.initState();
+    _downloadService.flagNotifier.add(_syncCidSet);
+    _queueWorker = ever(_downloadService.waitDownloadQueue, (_) => _syncCidSet());
     if (widget.index != -1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _listController.jumpToItem(
@@ -95,6 +113,8 @@ class _DownloadPanelState extends State<DownloadPanel> {
   @override
   void dispose() {
     _listController.dispose();
+    _downloadService.flagNotifier.remove(_syncCidSet);
+    _queueWorker.dispose();
     super.dispose();
   }
 
@@ -618,9 +638,12 @@ class _DownloadPanelState extends State<DownloadPanel> {
             ),
             _buildBottomBtn(
               text: '查看缓存',
-              onTap: () => Navigator.of(context).push(
-                GetPageRoute(page: () => const DownloadPage()),
-              ),
+              onTap: () async {
+                await Navigator.of(context).push(
+                  GetPageRoute(page: () => const DownloadPage()),
+                );
+                _syncCidSet();
+              },
             ),
           ],
         ),
