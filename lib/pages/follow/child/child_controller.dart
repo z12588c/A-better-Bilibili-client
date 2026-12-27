@@ -76,6 +76,12 @@ class FollowChildController
       orderType: controller?.orderType.value.type ?? '',
     );
   }
+  @override
+  Future<void> onRefresh() {
+    controller?.queryLiveFollows();
+    return super.onRefresh();
+  }
+
 
   Future<void> _loadSameFollow() async {
     final res = await UserHttp.sameFollowing(mid: mid);
