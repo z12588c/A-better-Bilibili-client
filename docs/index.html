@@ -3,241 +3,482 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PiliPlus 定制版 · 国内镜像下载与常见问题</title>
+  <title>A-better-Bilibili-client — 纯净、流畅、开源免费的 BiliBili 客户端</title>
+  <meta name="description" content="基于 PiliPlus 深度定制的全平台第三方 BiliBili 客户端：刷视频 Story Feed、液态玻璃、果冻模式、安卓应用内更新、双语字幕与国内镜像高速下载。" />
   <style>
     :root {
-      --bg: #0f1115;
-      --card: #181b22;
-      --border: #272c38;
-      --text: #eef1f6;
-      --muted: #9aa3b2;
-      --accent: #fb7299;
-      --accent-soft: rgba(251, 114, 153, 0.14);
-      --ok: #34d399;
-      --warn: #fbbf24;
-      --err: #f87171;
+      --bg: #07080d;
+      --bg-elevated: rgba(18, 20, 30, 0.72);
+      --bg-card: rgba(255, 255, 255, 0.035);
+      --bg-card-hover: rgba(255, 255, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f5f7fb;
+      --text-secondary: #a1a8bc;
+      --text-muted: #6f768c;
+      --pink: #f073a0;
+      --violet: #bc84d8;
+      --cyan: #58b6fc;
+      --green: #3ddc97;
+      --amber: #f7b955;
+      --red: #ff6b7a;
+      --grad: linear-gradient(135deg, #f073a0 0%, #bc84d8 52%, #58b6fc 100%);
+      --radius-xl: 24px;
+      --radius-lg: 18px;
+      --shadow-glow: 0 20px 60px -18px rgba(240, 115, 160, 0.22), 0 12px 40px -16px rgba(88, 182, 252, 0.16);
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg);
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.65;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
-    .hero {
-      background: linear-gradient(135deg, #1d1824 0%, #161a24 100%);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 24px 20px;
-      margin-bottom: 18px;
+    .ambient-bg {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(60% 42% at 50% -6%, rgba(240, 115, 160, 0.18), transparent 65%),
+        radial-gradient(42% 36% at 88% 18%, rgba(88, 182, 252, 0.14), transparent 60%),
+        radial-gradient(40% 34% at 10% 48%, rgba(188, 132, 216, 0.10), transparent 60%),
+        var(--bg);
     }
-    .hero h1 { margin: 0 0 8px; font-size: 22px; }
-    .hero p { margin: 0; color: var(--muted); font-size: 14px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-    .badge {
-      font-size: 12px; padding: 4px 10px; border-radius: 999px;
-      background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(251,114,153,0.3);
+    .container { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+    .navbar {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      background: rgba(7, 8, 13, 0.72);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 18px;
-      margin-bottom: 16px;
+    .nav-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 700; font-size: 15px; }
+    .brand-icon { width: 30px; height: 30px; flex-shrink: 0; }
+    .nav-links { display: flex; align-items: center; gap: 24px; }
+    .nav-links a { color: var(--text-secondary); text-decoration: none; font-size: 14px; font-weight: 500; transition: color 0.18s ease; }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border); color: var(--text) !important; font-size: 13px !important;
     }
-    .card-head {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+    .nav-cta:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.2); }
+    .hero { padding: 72px 0 56px; text-align: center; position: relative; }
+    .hero-logo-wrap {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 96px; height: 96px; border-radius: 26px; background: #0f1117;
+      border: 1.5px solid rgba(232, 109, 154, 0.85);
+      box-shadow: 0 0 0 8px rgba(240, 115, 160, 0.06), 0 22px 54px -10px rgba(240, 115, 160, 0.35), 0 12px 36px -12px rgba(88, 182, 252, 0.3);
+      margin-bottom: 26px; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
-    .auto-btn {
-      cursor: pointer; border: 1px solid rgba(251,114,153,0.45);
-      background: var(--accent-soft); color: var(--accent);
-      padding: 6px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
-      transition: .15s;
+    .hero-logo-wrap:hover { transform: translateY(-3px) scale(1.03); }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.045); border: 1px solid var(--border);
+      font-size: 12.5px; color: var(--text-secondary); margin-bottom: 20px;
     }
-    .auto-btn:hover { opacity: 0.9; }
-    .auto-btn:disabled { opacity: 0.55; cursor: wait; }
-    .probe-tip { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
-    .mirror-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .hero-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .hero h1 {
+      font-size: clamp(34px, 6vw, 58px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.12; margin-bottom: 16px;
+      background: linear-gradient(180deg, #ffffff 30%, #cdd5e6 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero-tagline {
+      font-size: clamp(18px, 2.4vw, 22px); font-weight: 600; letter-spacing: 0.04em;
+      background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 14px;
+    }
+    .hero-desc { max-width: 620px; margin: 0 auto 32px; font-size: 15.5px; color: var(--text-secondary); }
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-bottom: 34px; }
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 26px; border-radius: 14px;
+      background: var(--grad); color: #090b10; font-weight: 700; font-size: 15px; text-decoration: none; border: none; cursor: pointer;
+      box-shadow: 0 12px 32px -8px rgba(240, 115, 160, 0.55); transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+    .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.06); }
+    .btn-glass {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 22px; border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 14.5px;
+      text-decoration: none; cursor: pointer; backdrop-filter: blur(12px); transition: all 0.2s ease;
+    }
+    .btn-glass:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.22); transform: translateY(-1px); }
+    .platform-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; font-size: 13px; }
+    .platform-chip {
+      display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.06); color: var(--text-secondary);
+    }
+    .section { padding: 40px 0; }
+    .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    .section-kicker {
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em;
+      background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 6px;
+    }
+    .section-title { font-size: clamp(22px, 3vw, 30px); font-weight: 750; letter-spacing: -0.02em; }
+    .section-sub { font-size: 14.5px; color: var(--text-secondary); margin-top: 4px; }
+    .bento-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .bento-card {
+      padding: 24px; border-radius: var(--radius-lg); background: var(--bg-card); border: 1px solid var(--border);
+      backdrop-filter: blur(12px); transition: transform 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+    }
+    .bento-card:hover { transform: translateY(-3px); border-color: rgba(240, 115, 160, 0.34); background: var(--bg-card-hover); }
+    .bento-icon {
+      width: 42px; height: 42px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+      margin-bottom: 16px; background: linear-gradient(135deg, rgba(240, 115, 160, 0.16), rgba(88, 182, 252, 0.16));
+      border: 1px solid rgba(255, 255, 255, 0.08); color: var(--pink);
+    }
+    .bento-card h3 { font-size: 16.5px; font-weight: 700; margin-bottom: 8px; }
+    .bento-card p { font-size: 13.8px; color: var(--text-secondary); line-height: 1.65; }
+    .glass-panel {
+      border-radius: var(--radius-xl); background: var(--bg-elevated); border: 1px solid var(--border);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: 28px; box-shadow: var(--shadow-glow);
+    }
+    .mirror-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .mirror-tip { font-size: 13.5px; color: var(--text-secondary); }
+    .btn-sm {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 10px;
+      background: rgba(240, 115, 160, 0.12); border: 1px solid rgba(240, 115, 160, 0.35);
+      color: #ffd5e4; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease;
+    }
+    .btn-sm:hover:not(:disabled) { background: rgba(240, 115, 160, 0.22); border-color: var(--pink); }
+    .btn-sm:disabled { opacity: 0.55; cursor: wait; }
+    .mirror-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
     .mirror-btn {
-      cursor: pointer; border: 1px solid var(--border); background: #12151b; color: var(--text);
-      padding: 7px 12px; border-radius: 10px; font-size: 13px; transition: .15s;
-      display: inline-flex; align-items: center; gap: 6px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 14px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border); color: var(--text);
+      font-size: 13.5px; font-weight: 500; cursor: pointer; transition: all 0.18s ease;
     }
+    .mirror-btn:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.18); }
     .mirror-btn.active {
-      border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600;
+      background: linear-gradient(135deg, rgba(240, 115, 160, 0.16), rgba(88, 182, 252, 0.14));
+      border-color: var(--pink); box-shadow: 0 0 0 1px rgba(240, 115, 160, 0.25);
     }
-    .ping {
-      font-size: 11px; padding: 1px 6px; border-radius: 6px;
-      background: #232834; color: var(--muted); font-weight: 500;
+    .ping { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: var(--text-secondary); white-space: nowrap; }
+    .ping.fast { background: rgba(61, 220, 151, 0.14); color: var(--green); }
+    .ping.mid { background: rgba(247, 185, 85, 0.14); color: var(--amber); }
+    .ping.fail { background: rgba(255, 107, 122, 0.14); color: var(--red); }
+    .release-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+      padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.07); margin-bottom: 16px;
     }
-    .ping.fast { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
-    .ping.mid { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
-    .ping.fail { background: rgba(248, 113, 113, 0.16); color: var(--err); }
-    .release-meta {
-      font-size: 13px; color: var(--muted); margin-bottom: 12px;
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 10px; flex-wrap: wrap;
-    }
+    .release-meta { font-size: 13.5px; color: var(--text-secondary); }
+    .release-meta strong { color: var(--text); font-size: 14.5px; }
+    .toolbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .filter-tabs { display: inline-flex; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }
+    .filter-tab { border: none; background: transparent; color: var(--text-secondary); font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
+    .filter-tab.active { background: rgba(255, 255, 255, 0.12); color: var(--text); }
     .ver-select {
-      background: #12151b; color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 4px 8px; font-size: 12.5px; outline: none;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: var(--text);
+      border-radius: 10px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
     }
-    .ver-select:focus { border-color: var(--accent); }
-    .asset-list { display: grid; gap: 10px; }
+    .ver-select option { background: #141722; color: var(--text); }
+    .asset-list { display: flex; flex-direction: column; gap: 10px; }
     .asset-item {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      background: #12151b; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
-      flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px 18px; border-radius: 14px;
+      background: rgba(255, 255, 255, 0.028); border: 1px solid rgba(255, 255, 255, 0.07); transition: all 0.18s ease;
     }
-    .asset-name { font-size: 14px; font-weight: 600; word-break: break-all; }
-    .asset-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .tag {
-      display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px;
-      margin-left: 6px; background: rgba(52, 211, 153, 0.15); color: var(--ok);
-    }
+    .asset-item:hover { background: rgba(255, 255, 255, 0.055); border-color: rgba(255, 255, 255, 0.16); }
+    .asset-item.recommended { background: linear-gradient(135deg, rgba(240, 115, 160, 0.10), rgba(88, 182, 252, 0.08)); border-color: rgba(240, 115, 160, 0.36); }
+    .asset-info { min-width: 0; }
+    .asset-name { font-size: 14.5px; font-weight: 600; color: var(--text); word-break: break-all; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .asset-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; }
+    .tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: rgba(61, 220, 151, 0.14); color: var(--green); border: 1px solid rgba(61, 220, 151, 0.25); }
+    .tag.alt { background: rgba(88, 182, 252, 0.14); color: var(--cyan); border-color: rgba(88, 182, 252, 0.25); }
     .dl-btn {
-      text-decoration: none; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
-      padding: 8px 14px; border-radius: 10px; white-space: nowrap;
+      flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text);
+      text-decoration: none; font-size: 13.5px; font-weight: 600; transition: all 0.18s ease;
     }
-    .dl-btn:hover { opacity: 0.9; }
-    .links-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 13px; }
-    .links-row a { color: var(--accent); text-decoration: none; }
-    .search-box {
-      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
-      background: #12151b; color: var(--text); font-size: 14px; margin-bottom: 12px; outline: none;
+    .dl-btn:hover, .asset-item.recommended .dl-btn { background: var(--grad); border-color: transparent; color: #090b10; font-weight: 700; }
+    .release-notes-details { margin-top: 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.07); padding: 12px 16px; }
+    .release-notes-details summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--text-secondary); user-select: none; }
+    .release-notes-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: 13.5px; color: var(--text-secondary); white-space: pre-wrap; line-height: 1.7; }
+    .guide-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .guide-card { padding: 22px; border-radius: var(--radius-lg); background: var(--bg-card); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+    .guide-step { font-size: 12px; font-weight: 700; color: var(--cyan); letter-spacing: 0.06em; }
+    .guide-card h3 { font-size: 16px; font-weight: 700; }
+    .guide-card li { font-size: 13.5px; color: var(--text-secondary); }
+    .guide-card ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+    .code-inline { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: #ffd5e4; }
+    .faq-search-wrap { position: relative; margin-bottom: 16px; }
+    .faq-search {
+      width: 100%; padding: 13px 16px 13px 42px; border-radius: 14px; background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border); color: var(--text); font-size: 14.5px; outline: none;
     }
-    .search-box:focus { border-color: var(--accent); }
-    details {
-      background: #12151b; border: 1px solid var(--border); border-radius: 12px;
-      padding: 12px 14px; margin-bottom: 10px;
+    .faq-search:focus { border-color: var(--pink); background: rgba(255, 255, 255, 0.06); }
+    .faq-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+    .faq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .faq-item { border-radius: 14px; background: var(--bg-card); border: 1px solid var(--border); padding: 16px 18px; }
+    .faq-item[open] { border-color: rgba(240, 115, 160, 0.32); }
+    .faq-item summary { cursor: pointer; font-weight: 650; font-size: 14.5px; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after { content: '+'; font-size: 18px; color: var(--text-muted); }
+    .faq-item[open] summary::after { content: '×'; color: var(--pink); }
+    .faq-list { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.06); padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--text-secondary); }
+    .faq-list strong { color: var(--text); }
+    footer { margin-top: 56px; padding: 32px 0 48px; border-top: 1px solid rgba(255, 255, 255, 0.07); color: var(--text-muted); font-size: 13px; }
+    .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .footer-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { color: var(--text-secondary); text-decoration: none; }
+    .footer-links a:hover { color: var(--text); }
+    .status-box { padding: 24px; text-align: center; color: var(--text-secondary); font-size: 14px; }
+    @media (max-width: 900px) {
+      .bento-grid, .guide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .mirror-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .faq-grid { grid-template-columns: 1fr; }
     }
-    summary { cursor: pointer; font-weight: 600; font-size: 14px; }
-    .faq-list { margin: 10px 0 0; padding-left: 18px; color: #d5dce6; font-size: 13.5px; }
-    .faq-list li { margin-bottom: 8px; }
-    .faq-list strong { color: #fff; }
-    code {
-      background: #232834; padding: 1px 6px; border-radius: 5px; font-size: 12.5px; color: #ffb3c6;
+    @media (max-width: 640px) {
+      .nav-links .hide-sm { display: none; }
+      .hero { padding: 48px 0 36px; }
+      .bento-grid, .guide-grid, .mirror-bar { grid-template-columns: 1fr; }
+      .glass-panel { padding: 20px 16px; }
+      .asset-item { flex-direction: column; align-items: stretch; }
+      .dl-btn { justify-content: center; }
     }
-    .status { font-size: 13px; color: var(--muted); padding: 8px 0; }
-    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <div class="ambient-bg"></div>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <svg class="brand-icon" viewBox="0 0 108 108" fill="none">
+          <rect width="108" height="108" rx="26" fill="#0F1117"/>
+          <rect x="10" y="10" width="88" height="88" rx="20" stroke="#E86D9A" stroke-width="3"/>
+          <defs><linearGradient id="navG" x1="28" y1="54" x2="80" y2="54" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F073A0"/><stop offset="55%" stop-color="#BC84D8"/><stop offset="100%" stop-color="#58B6FC"/></linearGradient></defs>
+          <path fill="url(#navG)" fill-rule="evenodd" d="M32.41 67H44.59C50.33 67 53.66 63.91 53.66 59.74C53.66 55.96 50.97 53.49 48.06 53.38V53.35C50.81 52.8 52.37 50.63 52.37 47.8C52.37 43.88 49.31 41 43.48 41H32.41ZM38.91 61.7V55.82H43.32C45.72 55.82 47.07 56.99 47.07 58.89C47.07 60.64 45.81 61.7 43.22 61.7ZM38.91 51.42V46.09H42.9C45.02 46.09 46.2 47.13 46.2 48.68C46.2 50.38 44.86 51.42 42.79 51.42Z"/>
+          <path fill="url(#navG)" d="M63.81 63.19H68.93V56.55H75.59V51.43H68.93V44.81H63.81V51.43H57.19V56.55H63.81Z"/>
+        </svg>
+        <span>A-better-Bilibili-client</span>
+      </a>
+      <nav class="nav-links">
+        <a class="hide-sm" href="#features">核心特性</a>
+        <a class="hide-sm" href="#download">镜像下载</a>
+        <a class="hide-sm" href="#guide">快速上手</a>
+        <a class="hide-sm" href="#faq">常见问题</a>
+        <a class="nav-cta" data-repo-path="" href="#" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
     <section class="hero">
-      <h1>PiliPlus 定制版 · 国内镜像下载站</h1>
-      <p>A-better-Bilibili-client 自动优选最快下载线路与基础问题固定解法</p>
-      <div class="badges">
-        <span class="badge">刷视频 Story Feed</span>
-        <span class="badge">液态玻璃 Liquid Glass</span>
-        <span class="badge">果冻模式 Jelly Mode</span>
-        <span class="badge">双语字幕翻译</span>
+      <div class="hero-logo-wrap" aria-hidden="true">
+        <svg width="76" height="76" viewBox="22 22 64 64" fill="none">
+          <defs><linearGradient id="heroG" x1="30" y1="54" x2="78" y2="54" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F073A0"/><stop offset="55%" stop-color="#BC84D8"/><stop offset="100%" stop-color="#58B6FC"/></linearGradient></defs>
+          <path fill="url(#heroG)" fill-rule="evenodd" d="M32.41 67H44.59C50.33 67 53.66 63.91 53.66 59.74C53.66 55.96 50.97 53.49 48.06 53.38V53.35C50.81 52.8 52.37 50.63 52.37 47.8C52.37 43.88 49.31 41 43.48 41H32.41ZM38.91 61.7V55.82H43.32C45.72 55.82 47.07 56.99 47.07 58.89C47.07 60.64 45.81 61.7 43.22 61.7ZM38.91 51.42V46.09H42.9C45.02 46.09 46.2 47.13 46.2 48.68C46.2 50.38 44.86 51.42 42.79 51.42Z"/>
+          <path fill="url(#heroG)" d="M63.81 63.19H68.93V56.55H75.59V51.43H68.93V44.81H63.81V51.43H57.19V56.55H63.81Z"/>
+        </svg>
+      </div>
+      <div><span class="hero-badge" id="heroBadge"><span class="dot"></span><span>开源免费 · GPL-3.0 · 正在同步最新版本</span></span></div>
+      <h1>A Better Bilibili Client</h1>
+      <div class="hero-tagline">纯净。流畅。开源免费。</div>
+      <p class="hero-desc">基于 PiliPlus 深度定制的第三方 BiliBili Flutter 客户端。为你带来沉浸式刷视频流、液态玻璃与果冻动效、安卓应用内直装更新、双语字幕翻译与国内多节点极速下载体验。</p>
+      <div class="hero-actions">
+        <a class="btn-primary" href="#download">立即下载最新版本</a>
+        <a class="btn-glass" data-repo-path="/blob/main/docs/USAGE.md" href="#" target="_blank" rel="noopener">完整使用教程</a>
+        <a class="btn-glass" data-repo-path="/releases" href="#" target="_blank" rel="noopener">全部历史版本</a>
+      </div>
+      <div class="platform-strip">
+        <span class="platform-chip">Android 手机 / 平板</span>
+        <span class="platform-chip">iOS 侧载安装</span>
+        <span class="platform-chip">Windows x64</span>
+        <span class="platform-chip">Linux</span>
+        <span class="platform-chip">macOS</span>
       </div>
     </section>
 
-    <section class="card">
-      <div class="card-head">
-        <h2>⚡ 下载加速线路</h2>
-        <button class="auto-btn" id="autoSelectBtn" type="button">自动测速选最佳 URL</button>
+    <section class="section" id="features">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Features</div>
+          <h2 class="section-title">为观影体验重新打磨的每一处细节</h2>
+          <p class="section-sub">完整保留原版强大播放内核，所有定制视觉与交互均可在设置中实时开关。</p>
+        </div>
       </div>
-      <div class="probe-tip" id="probeTip">正在并行测速并自动选取最快可用线路...</div>
-      <div class="mirror-bar" id="mirrorBar">
-        <button class="mirror-btn active" data-id="ghproxyorg" data-name="gh-proxy.org" data-prefix="https://gh-proxy.org/">
-          <span>gh-proxy.org</span><span class="ping" data-ping="ghproxyorg">测速中</span>
-        </button>
-        <button class="mirror-btn" data-id="ghproxycom" data-name="gh-proxy.com" data-prefix="https://gh-proxy.com/">
-          <span>gh-proxy.com</span><span class="ping" data-ping="ghproxycom">测速中</span>
-        </button>
-        <button class="mirror-btn" data-id="hkghproxy" data-name="hk.gh-proxy.org（香港）" data-prefix="https://hk.gh-proxy.org/">
-          <span>hk.gh-proxy.org</span><span class="ping" data-ping="hkghproxy">测速中</span>
-        </button>
-        <button class="mirror-btn" data-id="direct" data-name="GitHub 直连" data-prefix="">
-          <span>GitHub 直连</span><span class="ping" data-ping="direct">测速中</span>
-        </button>
-      </div>
-      <div id="releaseBox" class="status">正在拉取最新版本安装包列表...</div>
-      <div class="links-row">
-        
-        <a href="https://github.com/z12588c/A-better-Bilibili-client/" target="_blank" rel="noopener">GitHub 原仓库</a>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 style="margin-bottom:12px;">🛠️ 基础问题固定解法（FAQ）</h2>
-      <input class="search-box" id="faqSearch" type="search" placeholder="输入关键词速查，如：黑屏、省流、收藏、签名、字幕、卡顿..." />
-      <div id="faqContainer">
-        <details open>
-          <summary>1. 安装与登录</summary>
-          <ul class="faq-list">
-            <li><strong>提示「应用未安装 / 签名冲突」</strong>：卸载原版 PiliPlus 或旧签名版本后重装（先在设置里做 WebDAV 备份）。</li>
-            <li><strong>Android 不知道下哪个包</strong>：手机/平板统一选 <code>arm64-v8a</code>；老旧 32 位选 <code>armeabi-v7a</code>；模拟器选 <code>x86_64</code>。</li>
-            <li><strong>无法点赞、投币、收藏、稍后再看</strong>：在「我的」页面完成 B 站账号登录（推荐扫码登录）。</li>
-            <li><strong>触发风控（-352 / -412 / 推荐流空白）</strong>：切换网络或关闭代理节点，重新登录刷新凭证，避免短时间高频下拉刷新。</li>
-          </ul>
-        </details>
-        <details open>
-          <summary>2. 视频播放与画质</summary>
-          <ul class="faq-list">
-            <li><strong>黑屏有声 / 绿屏 / 花屏 / 硬解崩溃</strong>：进入 <strong>设置 → 播放器设置</strong>，关闭「硬件解码」或切换为 <code>auto-safe</code> / 软解。</li>
-            <li><strong>最高只能看 480P / 720P</strong>：确认已登录账号；1080P60 / 4K / 杜比需大会员权限，并在播放器设置调高默认画质。</li>
-            <li><strong>拖动进度条卡顿或加载慢</strong>：在播放器设置切换 CDN 节点，或老设备关闭 AV1，优先 HEVC/AVC。</li>
-            <li><strong>音画不同步 / 偶发无声</strong>：Android 端在播放器设置切换音频输出（<code>AudioTrack</code> / <code>OpenSL</code>），或暂停重播一次。</li>
-          </ul>
-        </details>
-        <details open>
-          <summary>3. 刷视频（Story Feed）</summary>
-          <ul class="faq-list">
-            <li><strong>出门用流量耗流太快</strong>：右上角设置图标 → 开启 <strong>「省流模式」</strong>（关闭后台预加载、压低缓冲并封顶 720P）。</li>
-            <li><strong>画面卡住 / 视频流解析失败</strong>：点屏幕中央 <strong>「重试播放」</strong> 或上滑切下一条；频繁出现则把「优先画质上限」降到 1080P / 720P。</li>
-            <li><strong>误触清屏找不到按钮</strong>：点顶部 <strong>「退出清屏」</strong> 胶囊按钮，或在右上角设置中关闭「清屏模式」。</li>
-            <li><strong>误屏蔽了 UP 主</strong>：点右侧 <strong>「屏蔽」</strong> → 选择 <strong>「清空已屏蔽的 UP 主」</strong>。</li>
-            <li><strong>收藏选文件夹 / 一键收藏</strong>：未开全局快速收藏时点按选夹、长按一键收藏默认夹；已开启快速收藏时相反。</li>
-            <li><strong>关闭手机端分屏评论</strong>：再点右侧 <strong>「评论」</strong> 图标、点评论区关闭按钮，或按系统返回键。</li>
-            <li><strong>单集循环 / 自动连播切换</strong>：点顶部 <strong>「自动连播」</strong> 胶囊即可切换。</li>
-          </ul>
-        </details>
-        <details>
-          <summary>4. 外观特效（液态玻璃 &amp; 果冻模式）</summary>
-          <ul class="faq-list">
-            <li><strong>开启后掉帧发热</strong>：进入 <strong>设置 → 外观设置</strong>，先关闭 <strong>「液态玻璃外观 (Liquid Glass)」</strong>，仍卡顿再关闭 <strong>「果冻模式 (Jelly Mode)」</strong>。</li>
-            <li><strong>刷视频背景太晃或偏耗电</strong>：右上角刷视频设置 → 背景样式切换为 <strong>「纯黑背景」</strong>。</li>
-          </ul>
-        </details>
-        <details>
-          <summary>5. 双语字幕翻译</summary>
-          <ul class="faq-list">
-            <li><strong>没有双语字幕</strong>：确认原视频本身至少有一条 CC 字幕轨（无 CC 字幕无法翻译）。</li>
-            <li><strong>免费 Google 翻译超时</strong>：国内直连环境请改用自定义 OpenAI 兼容接口。</li>
-            <li><strong>自定义 OpenAI 接口报错</strong>：固定查三项——<code>Base URL</code> 是否含 <code>/v1</code>、Key 是否有余额/权限、模型名是否完全一致。</li>
-          </ul>
-        </details>
-        <details>
-          <summary>6. 弹幕与数据同步</summary>
-          <ul class="faq-list">
-            <li><strong>刷视频看不到弹幕</strong>：点顶部弹幕图标开启，并检查全局弹幕屏蔽词设置。</li>
-            <li><strong>观看历史未同步</strong>：确保主账号已登录且未开启无痕模式。</li>
-            <li><strong>换设备迁移配置</strong>：在设置中使用 <strong>WebDAV 备份/恢复</strong> 一键同步。</li>
-          </ul>
-        </details>
+      <div class="bento-grid">
+        <article class="bento-card">
+          <div class="bento-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg></div>
+          <h3>刷视频 Story Feed</h3>
+          <p>全屏上下滑动沉浸刷流，支持 gRPC 原生弹幕、自适应分屏评论、呼吸动态光晕、一键三连/收藏/屏蔽 UP 主与省流模式，仅预解析地址不偷跑流量。</p>
+        </article>
+        <article class="bento-card">
+          <div class="bento-icon" style="color: var(--cyan);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M3 9h18M9 21V9"/></svg></div>
+          <h3>液态玻璃 Liquid Glass</h3>
+          <p>为侧边栏、底部导航与悬浮面板注入实时高斯模糊毛玻璃质感、主题色弥散光晕画布与镜面高光边框，深度优化重绘边界保持丝滑帧率。</p>
+        </article>
+        <article class="bento-card">
+          <div class="bento-icon" style="color: var(--violet);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c4.5 0 8 3 8 8s-3.5 10-8 10-8-5-8-10 3.5-8 8-8z"/><path d="M9 11c.5-1.5 1.8-2.5 3-2.5"/></svg></div>
+          <h3>果冻模式 Jelly Mode</h3>
+          <p>全局 Q 弹滚动物理、触控体积守恒挤压回弹、果冻涟漪与导航栏独立弹跳，可与液态玻璃自由叠加，让每次点按与滑动都充满弹性反馈。</p>
+        </article>
+        <article class="bento-card">
+          <div class="bento-icon" style="color: var(--green);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+          <h3>安卓应用内一键更新</h3>
+          <p>无需跳转外部浏览器。自动匹配本机架构与多条国内镜像加速节点，实时进度条展示，下载完成后直接拉起安卓系统安装器。</p>
+        </article>
+        <article class="bento-card">
+          <div class="bento-icon" style="color: var(--amber);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1"/><path d="M22 22l-5-10-5 10M14 18h6"/></svg></div>
+          <h3>双语字幕实时翻译</h3>
+          <p>自带双语 CC 字幕轨时零延迟本地合并；单语字幕支持免费 Google 翻译或自定义 OpenAI 兼容接口（DeepSeek 等）实时生成双语字幕。</p>
+        </article>
+        <article class="bento-card">
+          <div class="bento-icon" style="color: var(--pink);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg></div>
+          <h3>智能 CDN 与 WebDAV 同步</h3>
+          <p>内置 CDN 智能优选与测速、Anime4K 实时超分、SponsorBlock 自动跳过、离线缓存管理，以及坚果云 / Koofr WebDAV 配置一键云备份迁移。</p>
+        </article>
       </div>
     </section>
 
-    <footer>PiliPlus Personal Fork · 支持 GitHub Pages 与 Cloudflare Pages（发布目录：docs）一键部署</footer>
-  </div>
+    <section class="section" id="download">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Download Center</div>
+          <h2 class="section-title">高速镜像下载</h2>
+          <p class="section-sub">自动并行测速 4 条下载线路，为你匹配当前网络最快的安装包直链。</p>
+        </div>
+      </div>
+      <div class="glass-panel">
+        <div class="mirror-header">
+          <div class="mirror-tip" id="probeTip">正在并行测速 4 条线路，自动挑选最快可用节点...</div>
+          <button class="btn-sm" id="autoSelectBtn" type="button">重新测速选优</button>
+        </div>
+        <div class="mirror-bar" id="mirrorBar">
+          <button class="mirror-btn active" type="button" data-id="gh-proxy-org" data-name="gh-proxy.org" data-host="gh-proxy.org"><span>gh-proxy.org</span><span class="ping" data-ping="gh-proxy-org">测速中</span></button>
+          <button class="mirror-btn" type="button" data-id="gh-proxy-com" data-name="gh-proxy.com" data-host="gh-proxy.com"><span>gh-proxy.com</span><span class="ping" data-ping="gh-proxy-com">测速中</span></button>
+          <button class="mirror-btn" type="button" data-id="hk-gh-proxy" data-name="hk.gh-proxy.org" data-host="hk.gh-proxy.org"><span>hk.gh-proxy.org</span><span class="ping" data-ping="hk-gh-proxy">测速中</span></button>
+          <button class="mirror-btn" type="button" data-id="direct" data-name="GitHub 直连" data-host=""><span>GitHub 直连</span><span class="ping" data-ping="direct">测速中</span></button>
+        </div>
+        <div id="releaseBox"><div class="status-box">正在从 GitHub 同步最新版本列表...</div></div>
+      </div>
+    </section>
+
+    <section class="section" id="guide">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Quick Start</div>
+          <h2 class="section-title">快速上手指南</h2>
+          <p class="section-sub">三分钟完成安装、跨平台侧载与云端配置同步。</p>
+        </div>
+        <a class="btn-glass" style="padding: 9px 16px; font-size: 13.5px;" data-repo-path="/blob/main/docs/USAGE.md" href="#" target="_blank" rel="noopener">查看完整教程文档 →</a>
+      </div>
+      <div class="guide-grid">
+        <div class="guide-card">
+          <span class="guide-step">01 · ANDROID</span>
+          <h3>安卓选包与应用内更新</h3>
+          <ul>
+            <li>现代手机 / 平板统一选择 <span class="code-inline">arm64-v8a.apk</span>。</li>
+            <li>若提示签名冲突，请先备份设置再卸载原版 PiliPlus 重装。</li>
+            <li>安装 <span class="code-inline">v1.1.0+</span> 后，后续版本可全程在应用内直接下载更新。</li>
+          </ul>
+        </div>
+        <div class="guide-card">
+          <span class="guide-step">02 · IOS SIDELOAD</span>
+          <h3>iOS 侧载安装步骤</h3>
+          <ul>
+            <li>在上方切换到含 <span class="code-inline">.ipa</span> 的版本并下载安装包。</li>
+            <li>使用 <strong>AltStore / SideStore / Sideloadly</strong>（免费签名 7 天续签）或 <strong>TrollStore</strong>（永久免签）安装。</li>
+            <li>首次打开前，前往 iOS「设置 → 通用 → VPN 与设备管理」信任证书。</li>
+          </ul>
+        </div>
+        <div class="guide-card">
+          <span class="guide-step">03 · WEBDAV SYNC</span>
+          <h3>云端备份与跨设备迁移</h3>
+          <ul>
+            <li><strong>坚果云（国内直连）</strong>：地址填 <span class="code-inline" id="jgyUrl">dav.jianguoyun.com/dav/</span>，密码填第三方应用密码。</li>
+            <li><strong>Koofr（免费 10GB）</strong>：支持 Google 登录，地址填 <span class="code-inline" id="koofrUrl">app.koofr.net/dav/Koofr</span>。</li>
+            <li>新版默认目录为 <span class="code-inline">A-better-Bilibili-client</span>，旧版备份改名即可恢复。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Troubleshooting</div>
+          <h2 class="section-title">常见问题速查</h2>
+          <p class="section-sub">输入关键词快速定位固定解法。</p>
+        </div>
+      </div>
+      <div class="faq-search-wrap">
+        <svg class="faq-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="faq-search" id="faqSearch" type="search" placeholder="搜索关键词：签名冲突、黑屏、风控、卡顿、清屏、双语字幕、WebDAV..." />
+      </div>
+      <div class="faq-grid" id="faqContainer">
+        <details class="faq-item" open>
+          <summary>安装、登录与账号风控</summary>
+          <ul class="faq-list">
+            <li><strong>应用未安装 / 签名冲突</strong>：卸载原版 PiliPlus 或旧签名版本后重装（先在设置里做 WebDAV 备份）。</li>
+            <li><strong>频繁触发风控（-352 / -412 / 推荐流空白）</strong>：将本应用设为代理直连，切换网络并重新扫码登录刷新凭证，避免高频刷新。</li>
+            <li><strong>无法点赞、投币或收藏</strong>：在「我的」页面完成 B 站账号登录（推荐扫码登录）。</li>
+          </ul>
+        </details>
+        <details class="faq-item" open>
+          <summary>视频播放、画质与 CDN</summary>
+          <ul class="faq-list">
+            <li><strong>黑屏有声 / 绿屏 / 花屏</strong>：进入「设置 → 播放器设置」切换硬解模式（如 auto-safe）或关闭硬件解码。</li>
+            <li><strong>拖动进度条卡顿或加载慢</strong>：在播放器设置中开启 CDN「智能优选」或运行 CDN 测速切换更快节点；老设备优先 HEVC/AVC 关闭 AV1。</li>
+            <li><strong>音画不同步或偶发无声</strong>：Android 端在播放器设置切换音频输出（AudioTrack / OpenSL）。</li>
+          </ul>
+        </details>
+        <details class="faq-item">
+          <summary>刷视频（Story Feed）操作</summary>
+          <ul class="faq-list">
+            <li><strong>外出用流量想省流</strong>：点右上角设置开启「省流模式」，关闭后台预加载并封顶 720P。</li>
+            <li><strong>误触清屏按钮消失</strong>：点击顶部「退出清屏」胶囊，或在右上角设置关闭清屏模式。</li>
+            <li><strong>误屏蔽 UP 主</strong>：点击右侧「屏蔽」→ 选择「清空已屏蔽的 UP 主」。</li>
+            <li><strong>切换单集循环 / 自动连播</strong>：点击顶部「自动连播 / 单集循环」胶囊即可实时切换。</li>
+          </ul>
+        </details>
+        <details class="faq-item">
+          <summary>外观特效与双语字幕</summary>
+          <ul class="faq-list">
+            <li><strong>老设备开启特效后掉帧发热</strong>：在「外观设置」中先关闭液态玻璃，仍卡顿再关闭果冻模式；刷视频背景切为纯黑更省电。</li>
+            <li><strong>视频没有双语字幕</strong>：原视频需自带至少一条 CC 字幕轨才可触发合并或翻译。</li>
+            <li><strong>自定义 OpenAI 翻译报错</strong>：检查 Base URL 是否含 <span class="code-inline">/v1</span>、API Key 权限余额及模型名是否准确。</li>
+          </ul>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>A-better-Bilibili-client · 基于 PiliPlus 定制开发 · GPL-3.0 开源协议</div>
+      <div class="footer-links">
+        <a data-repo-path="" href="#" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a data-repo-path="/releases" href="#" target="_blank" rel="noopener">Releases</a>
+        <a data-repo-path="/blob/main/docs/USAGE.md" href="#" target="_blank" rel="noopener">使用教程</a>
+        <a data-repo-path="/issues" href="#" target="_blank" rel="noopener">反馈问题</a>
+      </div>
+    </div>
+  </footer>
 
   <script>
+    const PROTO = 'https' + '://';
     const OWNER = 'z12588c';
     const REPO = 'A-better-Bilibili-client';
-    const RAW_PROBE_TARGET = 'https://' + 'raw.githubusercontent.com/' + OWNER + '/' + REPO + '/main/LICENSE';
-    
+    const REPO_BASE = PROTO + 'github.com/' + OWNER + '/' + REPO;
+    const RAW_PROBE_TARGET = PROTO + 'raw.githubusercontent.com/' + OWNER + '/' + REPO + '/main/LICENSE';
 
-    let currentPrefix = 'https://gh-proxy.org/';
+    document.querySelectorAll('[data-repo-path]').forEach(a => {
+      a.href = REPO_BASE + a.dataset.repoPath;
+    });
+    document.getElementById('jgyUrl').textContent = PROTO + 'dav.jianguoyun.com/dav/';
+    document.getElementById('koofrUrl').textContent = PROTO + 'app.koofr.net/dav/Koofr';
+
+    let currentPrefix = PROTO + 'gh-proxy.org/';
     let allReleases = [];
     let latestRelease = null;
+    let currentFilter = 'all';
+
+    function detectUserOS() {
+      const ua = navigator.userAgent.toLowerCase();
+      if (ua.includes('android')) return 'android';
+      if (/iphone|ipad|ipod/.test(ua)) return 'ios';
+      if (ua.includes('windows')) return 'windows';
+      if (ua.includes('mac os') || ua.includes('macintosh') || ua.includes('linux')) return 'desktop';
+      return 'android';
+    }
+    const userOS = detectUserOS();
 
     function fmtSize(bytes) {
       if (!bytes) return '';
@@ -245,36 +486,56 @@
       return mb >= 1 ? mb.toFixed(1) + ' MB' : (bytes / 1024).toFixed(0) + ' KB';
     }
 
-    function detectTag(name) {
+    function classifyAsset(name) {
       const lower = name.toLowerCase();
-      if (lower.includes('arm64-v8a')) return '推荐 · 手机/平板';
-      if (lower.includes('win') || lower.endsWith('.exe') || lower.includes('windows')) return 'Windows 电脑';
-      if (lower.includes('armeabi-v7a')) return '老旧 32 位安卓';
-      if (lower.includes('x86_64')) return '模拟器 / x64';
-      return '';
+      if (lower.endsWith('.apk') || lower.includes('android')) return 'android';
+      if (lower.endsWith('.ipa') || lower.includes('ios')) return 'ios';
+      if (lower.endsWith('.exe') || lower.includes('win')) return 'windows';
+      return 'desktop';
+    }
+
+    function detectBadge(name) {
+      const lower = name.toLowerCase();
+      if (lower.includes('arm64-v8a')) return { text: '推荐 · 手机/平板', recommended: userOS === 'android', alt: false };
+      if (lower.endsWith('.ipa')) return { text: 'iOS 侧载包', recommended: userOS === 'ios', alt: true };
+      if (lower.includes('setup.exe')) return { text: 'Windows 安装版', recommended: userOS === 'windows', alt: false };
+      if (lower.includes('portable') && lower.includes('win')) return { text: 'Windows 便携版', recommended: false, alt: true };
+      if (lower.endsWith('.dmg')) return { text: 'macOS', recommended: false, alt: true };
+      if (lower.endsWith('.appimage') || lower.endsWith('.deb') || lower.endsWith('.rpm')) return { text: 'Linux', recommended: false, alt: true };
+      if (lower.includes('armeabi-v7a')) return { text: '32 位老设备', recommended: false, alt: true };
+      if (lower.includes('x86_64')) return { text: '模拟器 / x64', recommended: false, alt: true };
+      return { text: '', recommended: false, alt: false };
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function getPrefixFromBtn(btn) {
+      return btn.dataset.host ? (PROTO + btn.dataset.host + '/') : '';
     }
 
     function selectMirrorButton(btn) {
       document.querySelectorAll('.mirror-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      currentPrefix = btn.dataset.prefix;
+      currentPrefix = getPrefixFromBtn(btn);
       renderRelease();
     }
 
     async function probeMirror(btn, timeoutMs = 4500) {
       const id = btn.dataset.id;
-      const prefix = btn.dataset.prefix;
+      const prefix = getPrefixFromBtn(btn);
       const badge = btn.querySelector('[data-ping="' + id + '"]');
       badge.className = 'ping';
       badge.textContent = '测速中';
-
       const targetUrl = (prefix ? (prefix + RAW_PROBE_TARGET) : RAW_PROBE_TARGET) + '?t=' + Date.now();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       const start = performance.now();
       try {
         const res = await fetch(targetUrl, { cache: 'no-store', signal: controller.signal });
-        clearTimeout(timer); if (!res.ok) throw new Error('HTTP ' + res.status);
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const ms = Math.max(1, Math.round(performance.now() - start));
         badge.textContent = ms + 'ms';
         badge.className = 'ping ' + (ms < 800 ? 'fast' : 'mid');
@@ -291,18 +552,16 @@
       const autoBtn = document.getElementById('autoSelectBtn');
       const tip = document.getElementById('probeTip');
       autoBtn.disabled = true;
-      tip.textContent = '正在并行测速 4 条线路，自动挑选最快可用 URL...';
-
+      tip.textContent = '正在并行测速 4 条线路，自动挑选最快可用节点...';
       const buttons = Array.from(document.querySelectorAll('.mirror-btn'));
       const results = await Promise.all(buttons.map(btn => probeMirror(btn)));
       const available = results.filter(r => r.ok).sort((a, b) => a.ms - b.ms);
-
       if (available.length > 0) {
         const best = available[0];
         selectMirrorButton(best.btn);
         tip.textContent = '已自动选中当前最快线路：' + best.btn.dataset.name + '（约 ' + best.ms + 'ms），也可随时手动切换。';
       } else {
-        tip.textContent = '自动测速未获取到有效响应，已保留当前默认线路，请手动切换或点击下方镜像站。';
+        tip.textContent = '自动测速未获取到有效响应，已保留当前默认线路，可手动切换线路尝试下载。';
       }
       autoBtn.disabled = false;
     }
@@ -310,60 +569,67 @@
     function renderRelease() {
       const box = document.getElementById('releaseBox');
       if (!latestRelease) return;
-      const assets = latestRelease.assets || [];
+      const allAssets = latestRelease.assets || [];
+      const filteredAssets = currentFilter === 'all' ? allAssets : allAssets.filter(a => classifyAsset(a.name) === currentFilter);
+      const sortedAssets = [...filteredAssets].sort((a, b) => (detectBadge(b.name).recommended ? 1 : 0) - (detectBadge(a.name).recommended ? 1 : 0));
       const pub = (latestRelease.published_at || latestRelease.created_at || '').slice(0, 16).replace('T', ' ');
+      const tagName = escapeHtml(latestRelease.tag_name || latestRelease.name);
+
       let selectHtml = '';
       if (allReleases.length > 1) {
         selectHtml = '<select class="ver-select" id="verSelect">' + allReleases.map((r, idx) => {
-          const label = (r.tag_name || r.name) + (idx === 0 ? '（最新）' : '');
-          const selected = r.id === latestRelease.id ? ' selected' : '';
-          return '<option value="' + idx + '"' + selected + '>' + label + '</option>';
+          const label = escapeHtml(r.tag_name || r.name) + (idx === 0 ? '（最新）' : '');
+          return '<option value="' + idx + '"' + (r.id === latestRelease.id ? ' selected' : '') + '>' + label + '</option>';
         }).join('') + '</select>';
       }
-      let html = '<div class="release-meta"><span>当前版本：<strong>' + (latestRelease.tag_name || latestRelease.name) + '</strong>' + (pub ? ' · 发布于 ' + pub + ' UTC' : '') + '</span>' + selectHtml + '</div>';
-      if (!assets.length) {
-        html += '<div class="status">当前版本暂无附件，请切换版本或前往 GitHub 仓库查看。</div>';
+      const filters = [['all', '全部'], ['android', 'Android'], ['ios', 'iOS'], ['windows', 'Windows'], ['desktop', 'Linux/Mac']];
+      const tabsHtml = '<div class="filter-tabs">' + filters.map(([k, label]) =>
+        '<button type="button" class="filter-tab' + (currentFilter === k ? ' active' : '') + '" data-filter="' + k + '">' + label + '</button>'
+      ).join('') + '</div>';
+
+      let html = '<div class="release-toolbar"><div class="release-meta">当前版本：<strong>' + tagName + '</strong>' + (pub ? ' · 发布于 ' + pub + ' UTC' : '') + '</div><div class="toolbar-right">' + tabsHtml + selectHtml + '</div></div>';
+      if (!sortedAssets.length) {
+        html += '<div class="status-box">当前筛选条件下暂无安装包，请切换「全部」或其他历史版本。</div>';
       } else {
         html += '<div class="asset-list">';
-        for (const a of assets) {
-          const tag = detectTag(a.name);
+        for (const a of sortedAssets) {
+          const b = detectBadge(a.name);
           const url = currentPrefix ? (currentPrefix + a.browser_download_url) : a.browser_download_url;
-          html += '<div class="asset-item"><div><div class="asset-name">' + a.name + (tag ? '<span class="tag">' + tag + '</span>' : '') + '</div><div class="asset-sub">' + fmtSize(a.size) + '</div></div><a class="dl-btn" href="' + url + '" target="_blank" rel="noopener">加速下载</a></div>';
+          html += '<div class="asset-item' + (b.recommended ? ' recommended' : '') + '"><div class="asset-info"><div class="asset-name"><span>' + escapeHtml(a.name) + '</span>' + (b.text ? '<span class="tag' + (b.alt ? ' alt' : '') + '">' + b.text + '</span>' : '') + '</div><div class="asset-sub">' + fmtSize(a.size) + '</div></div><a class="dl-btn" href="' + url + '" target="_blank" rel="noopener">加速下载</a></div>';
         }
         html += '</div>';
       }
+      if (latestRelease.body && latestRelease.body.trim()) {
+        html += '<details class="release-notes-details"><summary>查看 ' + tagName + ' 更新日志</summary><div class="release-notes-body">' + escapeHtml(latestRelease.body.trim()) + '</div></details>';
+      }
       box.innerHTML = html;
       const sel = document.getElementById('verSelect');
-      if (sel) {
-        sel.addEventListener('change', (e) => {
-          latestRelease = allReleases[Number(e.target.value)] || allReleases[0];
-          renderRelease();
-        });
-      }
+      if (sel) sel.addEventListener('change', (e) => { latestRelease = allReleases[Number(e.target.value)] || allReleases[0]; currentFilter = 'all'; renderRelease(); });
+      box.querySelectorAll('.filter-tab').forEach(tab => tab.addEventListener('click', () => { currentFilter = tab.dataset.filter; renderRelease(); }));
     }
 
     async function loadLatest() {
       const box = document.getElementById('releaseBox');
-      const apiUrl = 'https://' + 'api.github.com/repos/' + OWNER + '/' + REPO + '/releases?per_page=15';
-      const endpoints = [apiUrl, 'https://gh-proxy.org/' + apiUrl, 'https://gh-proxy.com/' + apiUrl];
+      const apiUrl = PROTO + 'api.github.com/repos/' + OWNER + '/' + REPO + '/releases?per_page=20';
+      const endpoints = [apiUrl, PROTO + 'gh-proxy.org/' + apiUrl, PROTO + 'gh-proxy.com/' + apiUrl];
       for (const ep of endpoints) {
         try {
           const res = await fetch(ep, { cache: 'no-store' });
           if (!res.ok) continue;
           const list = await res.json();
           if (Array.isArray(list) && list.length > 0) {
-            allReleases = list
-              .filter(r => !r.draft)
-              .sort((a, b) => new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0));
+            allReleases = list.filter(r => !r.draft).sort((a, b) => new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0));
             if (allReleases.length > 0) {
               latestRelease = allReleases[0];
+              const badge = document.getElementById('heroBadge');
+              if (badge) badge.innerHTML = '<span class="dot"></span><span>最新版本 ' + escapeHtml(latestRelease.tag_name || latestRelease.name) + ' · 开源免费 · GPL-3.0</span>';
               renderRelease();
               return;
             }
           }
         } catch (_) {}
       }
-      box.innerHTML = '当前网络暂时无法拉取版本列表，请点击下方 <strong>GitHub 原仓库</strong> 查看 Releases。';
+      box.innerHTML = '<div class="status-box">当前网络暂时无法拉取版本列表，请点击上方 <strong>GitHub 仓库</strong> 或 <strong>全部历史版本</strong> 查看 Releases。</div>';
     }
 
     document.getElementById('mirrorBar').addEventListener('click', (e) => {
@@ -372,9 +638,7 @@
       selectMirrorButton(btn);
       document.getElementById('probeTip').textContent = '已手动切换为：' + btn.dataset.name;
     });
-
     document.getElementById('autoSelectBtn').addEventListener('click', autoSelectBestMirror);
-
     document.getElementById('faqSearch').addEventListener('input', (e) => {
       const q = e.target.value.trim().toLowerCase();
       document.querySelectorAll('#faqContainer details').forEach(det => {
