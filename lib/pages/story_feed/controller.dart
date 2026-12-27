@@ -284,19 +284,15 @@ class StoryFeedController extends GetxController {
   }
 
   Future<void> _initPlayerPool() async {
-    final created = await Future.wait([_createSlot(0), _createSlot(1)]);
+     final slot = await _createSlot(0);
     if (_isDisposed) {
-      for (final slot in created) {
-        slot?.dispose();
-      }
+      slot?.dispose();
       return;
     }
-    for (final slot in created) {
-      if (slot != null) _slots.add(slot);
-    }
-    if (_slots.isNotEmpty) {
+    if (slot != null) {
+      _slots.add(slot);
       _activeSlotId = 0;
-      videoController.value = _slots[0].videoController;
+      videoController.value = slot.videoController;
     }
   }
 
@@ -684,6 +680,7 @@ class StoryFeedController extends GetxController {
       standby.resetBinding();
     }
     final active = _activeSlot!;
+        active.player.setProperty('demuxer-readahead-secs', '0');
     await active.player.stop();
     active.resetBinding();
     if (epoch != _playEpoch || _isDisposed) return;
@@ -748,57 +745,13 @@ class StoryFeedController extends GetxController {
   }
 
   Future<void> _preloadIntoStandby(int targetIndex, int token) async {
-    final standby = _standbySlot;
-    if (standby == null || _isDisposed) return;
+    if (_isDisposed || dataSaver.value) return;
     if (targetIndex < 0 || targetIndex >= items.length) return;
+    if (token != _preloadEpoch) return;
 
     final item = items[targetIndex];
-    if (standby.isPreloaded && standby.boundBvid == item.bvid) {
-      return;
-    }
-
     unawaited(_syncRelation(item));
-
-    final ok = await _resolveStream(item);
-    if (!ok ||
-        !item.hasResolvedStream ||
-        token != _preloadEpoch ||
-        _isDisposed) {
-      return;
-    }
-
-    if (standby.slotId == _activeSlotId) return;
-
-    final mediaUri = _buildMediaUri(item.videoUrl!, item.audioUrl);
-    standby
-      ..boundIndex = targetIndex
-      ..boundBvid = item.bvid
-      ..isPreloaded = false
-      ..hasError = false;
-
-    // 下一条预热槽位严格限制为约 10% 时长（2~5s）且硬上限 1.5MiB，大幅降低流量消耗
-    final preloadSecs = item.duration > 0
-        ? (item.duration * 0.10).round().clamp(2, 5)
-        : 2;
-    final resumePos = VideoProgressStore.get(item.bvid);
-    standby.player.setProperty('demuxer-readahead-secs', '$preloadSecs');
-    standby.player.setProperty('demuxer-max-bytes', '1500KiB');
-    standby.player.setProperty('mute', 'yes');
-    await standby.player.open(
-      Media(
-        mediaUri,
-        start: (resumePos != null && resumePos > Duration.zero)
-            ? resumePos
-            : null,
-      ),
-      play: false,
-    );
-    if (token != _preloadEpoch ||
-        _isDisposed ||
-        standby.slotId == _activeSlotId) {
-      return;
-    }
-    standby.isPreloaded = true;
+    await _resolveStream(item);
   }
 
   Future<bool> _resolveStream(
