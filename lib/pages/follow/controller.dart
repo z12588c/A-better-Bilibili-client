@@ -1,4 +1,6 @@
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/dynamics.dart';
+import 'package:PiliPlus/models/dynamics/up.dart';
 import 'package:PiliPlus/http/member.dart';
 import 'package:PiliPlus/models/common/follow_order_type.dart';
 import 'package:PiliPlus/models/member/tags.dart';
@@ -24,6 +26,7 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
   TabController? tabController;
 
   late final Rx<FollowOrderType> orderType = Pref.followOrderType.obs;
+  final RxMap<int, LiveUserItem> liveMap = <int, LiveUserItem>{}.obs;
 
   void toggleOrderType() {
     final FollowOrderType type = orderType.value == .def ? .attention : .def;
@@ -46,12 +49,28 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
     isOwner = ownerMid == this.mid;
     if (isOwner) {
       queryFollowUpTags();
+      queryLiveFollows();
     } else {
       final String? name = args?['name'];
       this.name = RxnString(name);
       if (name == null) {
         _queryUserName();
       }
+    }
+  }
+
+
+  Future<void> queryLiveFollows() async {
+    if (!isOwner) return;
+    final res = await DynamicsHttp.followUp();
+    if (isClosed) return;
+    if (res case Success(:final response)) {
+      final items = response.liveUsers?.items;
+      liveMap.assignAll({
+        if (items != null)
+          for (final item in items)
+            if (item.roomId != null) item.mid: item,
+      });
     }
   }
 
