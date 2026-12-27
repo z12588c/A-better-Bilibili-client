@@ -66,6 +66,7 @@ import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:PiliPlus/utils/subtitle_translator.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/utils/video_utils.dart';
 import 'package:collection/collection.dart';
 import 'package:dio/dio.dart' show Options;
@@ -717,7 +718,92 @@ class VideoDetailController extends GetxController
       audioUrl = VideoUtils.getCdnUrl(firstAudio.playUrls, isAudio: true);
     }
 
+    _resetCdnFallback();
     playerInit();
+  }
+
+  int _cdnFallbackIndex = 0;
+  List<CDNService> _fallbackCdns = const [];
+  final Set<String> _triedStreamKeys = {};
+  CDNService? _currentAttemptCdn;
+
+  void _resetCdnFallback() {
+    _cdnFallbackIndex = 0;
+    _triedStreamKeys.clear();
+    _currentAttemptCdn = VideoUtils.activeCdn;
+    _fallbackCdns = VideoUtils.getFallbackCdns(exclude: _currentAttemptCdn);
+    if (videoUrl != null && videoUrl!.isNotEmpty) {
+      _triedStreamKeys.add('$videoUrl|${audioUrl ?? ''}');
+    }
+  }
+
+  Future<bool> _tryFallbackCdnUrl(String reason) async {
+    if (isFileSource || isClosed) return false;
+    if (_cdnFallbackIndex == 0 && _currentAttemptCdn != null) {
+      VideoUtils.reportCdnFailure(_currentAttemptCdn!);
+    }
+    while (_cdnFallbackIndex < _fallbackCdns.length) {
+      final nextCdn = _fallbackCdns[_cdnFallbackIndex++];
+      String? nextVideoUrl;
+      String? nextAudioUrl = audioUrl;
+
+      if (data.dash != null) {
+        nextVideoUrl = VideoUtils.getCdnUrl(
+          firstVideo.playUrls,
+          defaultCDNService: nextCdn,
+        );
+        final audioList = data.dash!.audio;
+        if (audioList != null && audioList.isNotEmpty) {
+          final targetAudio = currentAudioQa != null
+              ? audioList.firstWhere(
+                  (i) => i.id == currentAudioQa!.code,
+                  orElse: () => audioList.first,
+                )
+              : audioList.first;
+          nextAudioUrl = VideoUtils.getCdnUrl(
+            targetAudio.playUrls,
+            defaultCDNService: nextCdn,
+            isAudio: true,
+          );
+        }
+      } else if (data.durl case final durl?) {
+        if (durl.length > 1) {
+          final sb = StringBuffer('edl://!no_chapters;');
+          for (final i in durl) {
+            final v = VideoUtils.getCdnUrl(
+              i.playUrls,
+              defaultCDNService: nextCdn,
+            );
+            sb.write('%${v.length}%$v,length=${i.length! / 1000};');
+          }
+          nextVideoUrl = sb.toString();
+        } else if (durl.isNotEmpty) {
+          nextVideoUrl = VideoUtils.getCdnUrl(
+            durl.single.playUrls,
+            defaultCDNService: nextCdn,
+          );
+        }
+        nextAudioUrl = '';
+      }
+
+      if (nextVideoUrl == null ||
+          nextVideoUrl.isEmpty ||
+          !_triedStreamKeys.add('$nextVideoUrl|${nextAudioUrl ?? ''}')) {
+        continue;
+      }
+
+      _currentAttemptCdn = nextCdn;
+      videoUrl = nextVideoUrl;
+      audioUrl = nextAudioUrl;
+      playedTime = plPlayerController.videoPlayerController?.state.position;
+      SmartDialog.showToast(
+        '当前线路加载失败，已自动切换至 ${nextCdn.desc}',
+        displayTime: const Duration(milliseconds: 1200),
+      );
+      await playerInit(autoplay: true);
+      return true;
+    }
+    return false;
   }
 
   Future<void>? initPlayerIfNeeded(bool autoFullScreenFlag) {
@@ -766,6 +852,7 @@ class VideoDetailController extends GetxController
       volume: volume,
       autoFullScreenFlag: autoFullScreenFlag,
       rotate: _rotate,
+      onPlaybackErrorFallback: isFileSource ? null : _tryFallbackCdnUrl,
     );
 
     if (isClosed) return;
@@ -930,6 +1017,7 @@ class VideoDetailController extends GetxController
           _setVideoHeight();
           currentDecodeFormats = VideoDecodeFormatType.AVC;
           currentVideoQa.value = videoQuality;
+          _resetCdnFallback();
           await initPlayerIfNeeded(autoFullScreenFlag);
           return;
         } else {
@@ -983,7 +1071,8 @@ class VideoDetailController extends GetxController
       } else {
         audioUrl = '';
       }
-      await initPlayerIfNeeded(autoFullScreenFlag);
+      _resetCdnFallback();
+          await initPlayerIfNeeded(autoFullScreenFlag);
     } else {
       _autoPlay.value = false;
       videoState.value = false;
