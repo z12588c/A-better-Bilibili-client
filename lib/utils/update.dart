@@ -43,6 +43,51 @@ abstract final class Update {
     );
   }
 
+  static bool _isAlreadyLatest(Map<dynamic, dynamic> data) {
+    final assets = data['assets'];
+    final assetNames = assets is List
+        ? assets
+            .whereType<Map>()
+            .map((e) => e['name']?.toString() ?? '')
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const <String>[];
+
+    final localHash = BuildConfig.commitHash.trim().toLowerCase();
+    if (localHash.length >= 7 && localHash != 'n/a') {
+      final shortHash = localHash.substring(0, 7);
+      if (assetNames.any((n) => n.toLowerCase().contains('-$shortHash'))) {
+        return true;
+      }
+      final target = data['target_commitish']?.toString().toLowerCase() ?? '';
+      if (target.startsWith(shortHash)) {
+        return true;
+      }
+    }
+
+    int maxRemoteCode = 0;
+    final codeReg = RegExp(r'\+(\d+)');
+    for (final name in assetNames) {
+      final isCurrentPlatform = Platform.isAndroid
+          ? name.toLowerCase().endsWith('.apk')
+          : true;
+      if (!isCurrentPlatform) continue;
+      final match = codeReg.firstMatch(name);
+      if (match != null) {
+        final code = int.tryParse(match.group(1)!) ?? 0;
+        if (code > maxRemoteCode) {
+          maxRemoteCode = code;
+        }
+      }
+    }
+    if (maxRemoteCode > 0) {
+      return BuildConfig.versionCode >= maxRemoteCode;
+    }
+
+    final int latest = _parseReleaseTime(data) ~/ 1000;
+    return latest == 0 || BuildConfig.buildTime + 1800 >= latest;
+  }
+
   // 检查更新
   static Future<void> checkUpdate([bool isAuto = true]) async {
     if (kDebugMode) return;
@@ -79,8 +124,7 @@ abstract final class Update {
           ? releases.firstWhere(_hasApkAsset, orElse: () => releases.first)
           : releases.first;
 
-      final int latest = _parseReleaseTime(data) ~/ 1000;
-      if (latest == 0 || BuildConfig.buildTime >= latest) {
+      if (_isAlreadyLatest(data)) {
         if (!isAuto) {
           SmartDialog.showToast('已是最新版本');
         }
