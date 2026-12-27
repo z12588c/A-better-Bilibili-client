@@ -1,5 +1,5 @@
 
-import 'dart:async' show StreamSubscription, Timer;
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show ascii, utf8;
 import 'dart:io' show Platform;
 import 'dart:math' show max, min;
@@ -729,7 +729,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     Volume? volume,
     bool autoFullScreenFlag = false,
     int? rotate,
+    Future<bool> Function(String reason)? onPlaybackErrorFallback,
   }) async {
+    final loadGen = ++_loadGeneration;
+    _cancelInitialLoadWatchdog();
+    _onPlaybackErrorFallback = onPlaybackErrorFallback;
+    _hasMediaProgressed = false;
+    _initialSeekSeconds = seekTo?.inSeconds ?? 0;
     try {
       _processing = true;
       this.isLive = isLive;
@@ -783,6 +789,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
       await _initializePlayer();
       onInit?.call();
+      _startInitialLoadWatchdog(loadGen);
     } catch (err, stackTrace) {
       dataStatus.value = DataStatus.error;
       if (kDebugMode) {
@@ -1001,6 +1008,65 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   final Set<ValueChanged<PlayerStatus>> _statusListeners = {};
 
   Timer? _wakeLockTimer;
+  Timer? _initialLoadWatchdog;
+  Future<bool> Function(String reason)? _onPlaybackErrorFallback;
+  bool _isSwitchingFallbackUrl = false;
+  bool _hasMediaProgressed = false;
+  int _initialSeekSeconds = 0;
+  int _loadGeneration = 0;
+
+  void _cancelInitialLoadWatchdog() {
+    _initialLoadWatchdog?.cancel();
+    _initialLoadWatchdog = null;
+  }
+
+  void _startInitialLoadWatchdog(int generation) {
+    _cancelInitialLoadWatchdog();
+    if (isLive ||
+        dataSource is! NetworkSource ||
+        !_autoPlay ||
+        _onPlaybackErrorFallback == null) {
+      return;
+    }
+    _initialLoadWatchdog = Timer(const Duration(seconds: 7), () {
+      if (generation != _loadGeneration ||
+          isLive ||
+          !_autoPlay ||
+          _hasMediaProgressed) {
+        return;
+      }
+      unawaited(_triggerUrlFallback('视频加载超时'));
+    });
+  }
+
+  Future<void> _triggerUrlFallback(String reason) async {
+    if (_isSwitchingFallbackUrl || isLive || dataSource is FileSource) return;
+    final callback = _onPlaybackErrorFallback;
+    if (callback == null) {
+      if (isBuffering.value && buffered.value == 0) {
+        SmartDialog.showToast(
+          '视频链接打开失败，重试中',
+          displayTime: const Duration(milliseconds: 500),
+        );
+        refreshPlayer();
+      }
+      return;
+    }
+    _isSwitchingFallbackUrl = true;
+    _cancelInitialLoadWatchdog();
+    try {
+      final switched = await callback(reason);
+      if (!switched && isBuffering.value && buffered.value == 0) {
+        SmartDialog.showToast(
+          '视频链接打开失败，重试中',
+          displayTime: const Duration(milliseconds: 500),
+        );
+        refreshPlayer();
+      }
+    } finally {
+      _isSwitchingFallbackUrl = false;
+    }
+  }
 
   void _startWakeLockTimer() {
     _wakeLockTimer?.cancel();
@@ -1094,6 +1160,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       /// position
       stream.position.listen((Duration position) {
         final posInSeconds = position.inSeconds;
+        if (!_hasMediaProgressed &&
+            position > Duration.zero &&
+            posInSeconds != _initialSeekSeconds) {
+          _hasMediaProgressed = true;
+          _cancelInitialLoadWatchdog();
+        }
 
         if (posInSeconds != this.position.value) {
           if (posInSeconds == 0 && playerStatus.isPlaying) {
@@ -1122,6 +1194,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }),
       stream.buffer.listen((Duration buffer) {
         buffered.value = buffer.inSeconds;
+        if (!_hasMediaProgressed && buffer.inSeconds > _initialSeekSeconds) {
+          _hasMediaProgressed = true;
+          _cancelInitialLoadWatchdog();
+        }
       }),
       stream.buffering.listen((bool buffering) {
         isBuffering.value = buffering;
@@ -1155,29 +1231,39 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           return;
         }
         if (event.startsWith("Failed to open https://") ||
+            event.startsWith("Failed to open http://") ||
             event.startsWith("Can not open external file https://") ||
+            event.startsWith("Can not open external file http://") ||
             //tcp: ffurl_read returned 0xdfb9b0bb
             //tcp: ffurl_read returned 0xffffff99
-            event.startsWith('tcp: ffurl_read returned ')) {
-          EasyThrottle.throttle(
-            'controllerStream.error.listen',
-            const Duration(milliseconds: 10000),
-            () => Timer(const Duration(milliseconds: 3000), () {
-              // if (kDebugMode) {
-              //   debugPrint("isBuffering.value: ${isBuffering.value}");
-              // }
-              // if (kDebugMode) {
-              //   debugPrint("_buffered.value: ${_buffered.value}");
-              // }
-              if (isBuffering.value && buffered.value == 0) {
-                SmartDialog.showToast(
-                  '视频链接打开失败，重试中',
-                  displayTime: const Duration(milliseconds: 500),
-                );
-                refreshPlayer();
-              }
-            }),
-          );
+            event.startsWith('tcp: ffurl_read returned ') ||
+            event.startsWith('Failed to recognize file format') ||
+            event.contains('HTTP error') ||
+            event.contains('403 Forbidden') ||
+            event.contains('404 Not Found') ||
+            event.contains('Connection timed out')) {
+          if (_onPlaybackErrorFallback != null &&
+              (!_hasMediaProgressed || buffered.value <= position.value)) {
+            EasyThrottle.throttle(
+              'controllerStream.error.fallback',
+              const Duration(milliseconds: 2500),
+              () => unawaited(_triggerUrlFallback(event)),
+            );
+          } else {
+            EasyThrottle.throttle(
+              'controllerStream.error.listen',
+              const Duration(milliseconds: 10000),
+              () => Timer(const Duration(milliseconds: 3000), () {
+                if (isBuffering.value && buffered.value == 0) {
+                  SmartDialog.showToast(
+                    '视频链接打开失败，重试中',
+                    displayTime: const Duration(milliseconds: 500),
+                  );
+                  refreshPlayer();
+                }
+              }),
+            );
+          }
         } else if (event.startsWith('Could not open codec')) {
           SmartDialog.showToast('无法加载解码器, $event，可能会切换至软解');
         } else if (!onlyPlayAudio.value) {
@@ -1198,6 +1284,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// 移除事件监听
   void _removeListeners() {
+    _cancelInitialLoadWatchdog();
     _subscriptions?.forEach((e) => e.cancel());
     _subscriptions?.clear();
     _subscriptions = null;
