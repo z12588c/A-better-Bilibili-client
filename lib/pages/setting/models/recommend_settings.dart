@@ -20,6 +20,23 @@ List<SettingsModel> get recommendSettings => [
     onTap: _showRcmdSourceDialog,
   ),
   SwitchModel(
+    title: '首页推送直播',
+    subtitle: '开启后首页推荐流将推送直播卡片，关闭则过滤直播',
+    leading: const Icon(Icons.live_tv_outlined),
+    setKey: SettingBoxKey.enableRcmdLive,
+    defaultVal: false,
+    onChanged: (value) {
+      VideoHttp.enableRcmdLive = value;
+      try {
+        Get.find<RcmdController>()
+          ..lastRefreshAt = null
+          ..onReload();
+      } catch (e) {
+        if (kDebugMode) debugPrint('$e');
+      }
+    },
+  ),
+  SwitchModel(
     title: '保留首页推荐刷新',
     subtitle: '下拉刷新时保留上次内容',
     leading: const Icon(Icons.refresh),
