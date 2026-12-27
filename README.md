@@ -1,6 +1,6 @@
 <div align="center">
   <img width="160" height="160" src="assets/images/logo/logo.png" alt="PiliPlus Logo" />
-  <h1>PiliPlus (Personal Fork)</h1>
+  <h1>A-better-Bilibili-client</h1>
   <p>基于 <a href="https://github.com/bggRGjQaUbCoE/PiliPlus">PiliPlus</a> 二次定制的 Flutter 第三方 BiliBili 客户端</p>
 
   <p>
@@ -10,6 +10,7 @@
   </p>
 </div>
 ## 🇨🇳 国内访问与高速下载镜像
+- **完整使用教程（安装 / iOS 侧载 / 应用内更新 / 刷视频 / WebDAV / FAQ）**：[点击查看 docs/USAGE.md](docs/USAGE.md)
 
 - **国内镜像下载站（自动测速选最快线路 + 常见问题速查）**：[https://z12588c.github.io/A-better-Bilibili-client/](https://z12588c.github.io/A-better-Bilibili-client/)
 - **Release 安装包手动加速**：复制 [Releases](https://github.com/z12588c/A-better-Bilibili-client/releases) 中任意安装包链接，在前面拼接以下任一代理前缀即可高速下载：
