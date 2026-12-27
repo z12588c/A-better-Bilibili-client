@@ -12,8 +12,9 @@ class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
   ThreePoint? threePoint;
 
   RcmdVideoItemAppModel.fromJson(Map<String, dynamic> json) {
+    goto = json['card_goto'];
     aid = json['player_args']?['aid'] ?? parseIntOrNull(json['param']);
-    bvid = json['bvid'] ?? IdUtils.av2bv(aid!);
+    bvid = json['bvid'] ?? (aid != null && goto == 'av' ? IdUtils.av2bv(aid!) : null);
     cid = json['player_args']?['cid'];
     cover = json['cover'];
     stat = RcmdStat.fromJson(json);
@@ -21,7 +22,6 @@ class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
     duration = json['player_args']?['duration'] ?? 0;
     //duration = json['cover_right_text'];
     title = json['title'];
-    goto = json['card_goto'];
     owner = RcmdOwner.fromJson(json, goto);
     rcmdReason = json['rcmd_reason'];
     if (rcmdReason == '竖屏') rcmdReason = null;
@@ -37,7 +37,7 @@ class RcmdVideoItemAppModel extends BaseRcmdVideoItemModel {
     // 如果是，就无需再显示推荐原因，交由view统一处理即可
     if (isFollowed) rcmdReason = null;
 
-    param = int.parse(json['param']);
+    param = parseIntOrNull(json['param']);
     uri = json['uri'];
     talkBack = json['talk_back'];
 
@@ -62,8 +62,8 @@ class RcmdStat extends BaseStat {
 
 class RcmdOwner extends BaseOwner {
   RcmdOwner.fromJson(Map<String, dynamic> json, String? goto) {
-    name = goto == 'av'
-        ? (json['args']?['up_name'] ?? '')
+    name = (goto == 'av' || goto == 'live')
+        ? (json['args']?['up_name'] ?? json['desc_button']?['text'] ?? '')
         : (json['desc_button']?['text'] ?? '');
     mid = json['args']?['up_id'] ?? 0;
   }
