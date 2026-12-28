@@ -27,8 +27,6 @@ abstract final class VideoUtils {
   static bool disableAudioCDN = Pref.disableAudioCDN;
 
   static CDNService? _resolvedAutoCdn;
-   static List<CDNService> _rankedAutoCdns = const [];
-    static final Map<CDNService, int> _cdnFailureCount = {};
   static String? _lastAutoSpeedDesc;
   static DateTime? _lastAutoProbeAt;
   static Future<CDNService>? _autoProbeFuture;
@@ -39,17 +37,13 @@ abstract final class VideoUtils {
       ? (_resolvedAutoCdn ?? CDNService.backupUrl)
       : cdnService;
 
-  /// 获取当前线路加载失败时的候选回退线路列表（按测速排序 + 备用/基础/主流节点去重）
+  /// 获取当前视频加载失败时的回退线路列表：直接优先切换基础URL，不修改全局CDN设置
   static List<CDNService> getFallbackCdns({CDNService? exclude}) {
     final primary = exclude ?? activeCdn;
-    final candidates = <CDNService>[
-      if (cdnService == CDNService.auto) ..._rankedAutoCdns,
-      CDNService.backupUrl,
+    const candidates = <CDNService>[
       CDNService.baseUrl,
-      CDNService.ali,
-      CDNService.cos,
-      CDNService.hw,
-    ];
+      CDNService.backupUrl,
+      ];
     final seen = <CDNService>{primary, CDNService.auto};
     return [
       for (final c in candidates)
@@ -57,25 +51,7 @@ abstract final class VideoUtils {
     ];
   }
 
-  /// 上报某条 CDN 线路加载失败：连续失败 2 次时自动将智能测速首选降级到次优节点
-  static void reportCdnFailure(CDNService failedCdn) {
-    if (cdnService != CDNService.auto) return;
-    final count = (_cdnFailureCount[failedCdn] ?? 0) + 1;
-    _cdnFailureCount[failedCdn] = count;
-    if (failedCdn == _resolvedAutoCdn && count >= 2) {
-      CDNService? next;
-      for (final c in _rankedAutoCdns) {
-        if (c != failedCdn && (_cdnFailureCount[c] ?? 0) < 2) {
-          next = c;
-          break;
-        }
-      }
-      _resolvedAutoCdn = next ?? CDNService.backupUrl;
-      _lastAutoSpeedDesc = null;
-    }
-  }
-
-  static String get currentCdnDesc {
+    static String get currentCdnDesc {
     if (cdnService == CDNService.auto) {
       if (_resolvedAutoCdn != null) {
         final speed = _lastAutoSpeedDesc != null ? ' · $_lastAutoSpeedDesc' : '';
@@ -189,8 +165,6 @@ abstract final class VideoUtils {
 
       final valid = results.whereType<(CDNService, double)>().toList()
         ..sort((a, b) => b.$2.compareTo(a.$2));
-      _rankedAutoCdns = valid.map((e) => e.$1).toList();
-      _cdnFailureCount.clear();
       final CDNService best =
           valid.isNotEmpty ? valid.first.$1 : CDNService.backupUrl;
       final double bestSpeed = valid.isNotEmpty ? valid.first.$2 : -1;
