@@ -55,9 +55,24 @@
     .nav-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
     .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 700; font-size: 15px; }
     .brand-icon { width: 30px; height: 30px; flex-shrink: 0; }
-    .nav-links { display: flex; align-items: center; gap: 24px; }
-    .nav-links a { color: var(--text-secondary); text-decoration: none; font-size: 14px; font-weight: 500; transition: color 0.18s ease; }
-    .nav-links a:hover { color: var(--text); }
+    .nav-links { display: flex; align-items: center; gap: 6px; }
+    .nav-links a.nav-tab {
+      color: var(--text-secondary); text-decoration: none; font-size: 13.5px; font-weight: 550;
+      padding: 6px 12px; border-radius: 999px; border: 1px solid transparent; transition: all 0.18s ease;
+    }
+    .nav-links a.nav-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+    .nav-links a.nav-tab.active {
+      color: var(--text); background: linear-gradient(135deg, rgba(240, 115, 160, 0.18), rgba(88, 182, 252, 0.16));
+      border-color: rgba(240, 115, 160, 0.42); font-weight: 650;
+    }
+    main.container { min-height: calc(100vh - 180px); }
+    .page { display: none; }
+    .page.active { display: block; animation: pageFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .mobile-tabbar { display: none; }
     .nav-cta {
       display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px;
       background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border); color: var(--text) !important; font-size: 13px !important;
@@ -224,9 +239,28 @@
       .mirror-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .faq-grid { grid-template-columns: 1fr; }
     }
-    @media (max-width: 640px) {
+    @media (max-width: 720px) {
       .nav-links .hide-sm { display: none; }
-      .hero { padding: 48px 0 36px; }
+      body { padding-bottom: 76px; }
+      .mobile-tabbar {
+        position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 60;
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 6px;
+        border-radius: 18px; background: rgba(14, 16, 25, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      }
+      .mobile-tabbar a {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+        padding: 7px 4px; border-radius: 12px; text-decoration: none;
+        color: var(--text-secondary); font-size: 11px; font-weight: 600; transition: all 0.18s ease;
+      }
+      .mobile-tabbar a.active {
+        color: var(--text);
+        background: linear-gradient(135deg, rgba(240, 115, 160, 0.24), rgba(88, 182, 252, 0.22));
+      }
+      .hero { padding: 42px 0 28px; }
+      .section { padding: 28px 0; }
       .bento-grid, .guide-grid, .mirror-bar { grid-template-columns: 1fr; }
       .glass-panel { padding: 20px 16px; }
       .asset-item { flex-direction: column; align-items: stretch; }
@@ -238,7 +272,7 @@
   <div class="ambient-bg"></div>
   <header class="navbar">
     <div class="container nav-inner">
-      <a class="brand" href="#">
+      <a class="brand" href="#home" data-page-link="home">
         <svg class="brand-icon" viewBox="0 0 108 108" fill="none">
           <rect width="108" height="108" rx="26" fill="#0F1117"/>
           <rect x="10" y="10" width="88" height="88" rx="20" stroke="#E86D9A" stroke-width="3"/>
@@ -249,17 +283,18 @@
         <span>A-better-Bilibili-client</span>
       </a>
       <nav class="nav-links">
-        <a class="hide-sm" href="#features">核心特性</a>
-        <a class="hide-sm" href="#download">镜像下载</a>
-        <a class="hide-sm" href="#guide">快速上手</a>
-        <a class="hide-sm" href="#faq">常见问题</a>
+        <a class="nav-tab hide-sm active" href="#home" data-page-link="home">概览</a>
+        <a class="nav-tab hide-sm" href="#download" data-page-link="download">镜像下载</a>
+        <a class="nav-tab hide-sm" href="#features" data-page-link="features">核心特性</a>
+        <a class="nav-tab hide-sm" href="#guide" data-page-link="guide">快速上手</a>
+        <a class="nav-tab hide-sm" href="#faq" data-page-link="faq">常见问题</a>
         <a class="nav-cta" data-repo-path="" href="#" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
+    <section class="hero page active" id="home" data-page="home">
       <div class="hero-logo-wrap" aria-hidden="true">
         <svg width="76" height="76" viewBox="22 22 64 64" fill="none">
           <defs><linearGradient id="heroG" x1="30" y1="54" x2="78" y2="54" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F073A0"/><stop offset="55%" stop-color="#BC84D8"/><stop offset="100%" stop-color="#58B6FC"/></linearGradient></defs>
@@ -272,9 +307,9 @@
       <div class="hero-tagline">纯净。流畅。开源免费。</div>
       <p class="hero-desc">基于 PiliPlus 深度定制的第三方 BiliBili Flutter 客户端。为你带来沉浸式刷视频流、液态玻璃与果冻动效、安卓应用内直装更新、双语字幕翻译与国内多节点极速下载体验。</p>
       <div class="hero-actions">
-        <a class="btn-primary" href="#download">立即下载最新版本</a>
-        <a class="btn-glass" data-repo-path="/blob/main/docs/USAGE.md" href="#" target="_blank" rel="noopener">完整使用教程</a>
-        <a class="btn-glass" data-repo-path="/releases" href="#" target="_blank" rel="noopener">全部历史版本</a>
+        <a class="btn-primary" href="#download" data-page-link="download">立即下载最新版本</a>
+        <a class="btn-glass" href="#features" data-page-link="features">探索核心特性</a>
+        <a class="btn-glass" href="#guide" data-page-link="guide">快速上手指南</a>
       </div>
       <div class="platform-strip">
         <span class="platform-chip">Android 手机 / 平板</span>
@@ -285,7 +320,7 @@
       </div>
     </section>
 
-    <section class="section" id="features">
+    <section class="section page" id="features" data-page="features">
       <div class="section-head">
         <div>
           <div class="section-kicker">Features</div>
@@ -327,7 +362,7 @@
       </div>
     </section>
 
-    <section class="section" id="download">
+    <section class="section page" id="download" data-page="download">
       <div class="section-head">
         <div>
           <div class="section-kicker">Download Center</div>
@@ -350,7 +385,7 @@
       </div>
     </section>
 
-    <section class="section" id="guide">
+    <section class="section page" id="guide" data-page="guide">
       <div class="section-head">
         <div>
           <div class="section-kicker">Quick Start</div>
@@ -390,7 +425,7 @@
       </div>
     </section>
 
-    <section class="section" id="faq">
+    <section class="section page" id="faq" data-page="faq">
       <div class="section-head">
         <div>
           <div class="section-kicker">Troubleshooting</div>
@@ -439,6 +474,14 @@
       </div>
     </section>
   </main>
+
+  <nav class="mobile-tabbar" aria-label="页面切换">
+    <a href="#home" data-page-link="home" class="active"><span>首页</span></a>
+    <a href="#download" data-page-link="download"><span>下载</span></a>
+    <a href="#features" data-page-link="features"><span>特性</span></a>
+    <a href="#guide" data-page-link="guide"><span>指南</span></a>
+    <a href="#faq" data-page-link="faq"><span>FAQ</span></a>
+  </nav>
 
   <footer>
     <div class="container footer-inner">
@@ -652,6 +695,45 @@
         if (q && any) det.open = true;
       });
     });
+
+    const PAGE_TITLES = {
+      home: '概览',
+      download: '镜像下载',
+      features: '核心特性',
+      guide: '快速上手',
+      faq: '常见问题'
+    };
+
+    function showPage(pageId, updateHash = false) {
+      const target = PAGE_TITLES[pageId] ? pageId : 'home';
+      document.querySelectorAll('.page[data-page]').forEach(sec => {
+        sec.classList.toggle('active', sec.dataset.page === target);
+      });
+      document.querySelectorAll('[data-page-link]').forEach(link => {
+        link.classList.toggle('active', link.dataset.pageLink === target);
+      });
+      document.title = PAGE_TITLES[target] + ' · A-better-Bilibili-client';
+      if (updateHash && location.hash !== '#' + target) {
+        history.pushState(null, '', '#' + target);
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function syncPageFromHash() {
+      const raw = (location.hash || '#home').replace(/^#/, '');
+      showPage(raw, false);
+    }
+
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('[data-page-link]');
+      if (!link) return;
+      e.preventDefault();
+      showPage(link.dataset.pageLink, true);
+    });
+    window.addEventListener('hashchange', syncPageFromHash);
+    window.addEventListener('popstate', syncPageFromHash);
+
+    syncPageFromHash();
 
     autoSelectBestMirror();
     loadLatest();
