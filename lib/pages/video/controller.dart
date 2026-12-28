@@ -739,9 +739,6 @@ class VideoDetailController extends GetxController
 
   Future<bool> _tryFallbackCdnUrl(String reason) async {
     if (isFileSource || isClosed) return false;
-    if (_cdnFallbackIndex == 0 && _currentAttemptCdn != null) {
-      VideoUtils.reportCdnFailure(_currentAttemptCdn!);
-    }
     while (_cdnFallbackIndex < _fallbackCdns.length) {
       final nextCdn = _fallbackCdns[_cdnFallbackIndex++];
       String? nextVideoUrl;
