@@ -121,14 +121,26 @@ class _FollowChildPageState extends State<FollowChildPage>
                     _followController.onLoadMore();
                   }
                   final item = response[index];
+                  final followCtr = widget.controller;
+                  void onAfterMod(attr) {
+                    item.attribute = attr == 0 ? -1 : 0;
+                    _followController.loadingState.refresh();
+                  }
+                  if (followCtr != null) {
+                    return Obx(
+                      () => FollowItem(
+                        item: item,
+                        isOwner: followCtr.isOwner,
+                        onSelect: widget.onSelect,
+                        liveInfo: followCtr.liveMap[item.mid],
+                        afterMod: onAfterMod,
+                      ),
+                    );
+                  }
                   return FollowItem(
                     item: item,
-                    isOwner: widget.controller?.isOwner,
                     onSelect: widget.onSelect,
-                    afterMod: (attr) {
-                      item.attribute = attr == 0 ? -1 : 0;
-                      _followController.loadingState.refresh();
-                    },
+                    afterMod: onAfterMod,
                   );
                 },
               )
