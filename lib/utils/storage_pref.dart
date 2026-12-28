@@ -294,6 +294,9 @@ abstract final class Pref {
   static bool get enableRcmdLive =>
       _setting.get(SettingBoxKey.enableRcmdLive, defaultValue: false);
 
+  static int get rcmdLiveDensity =>
+      _setting.get(SettingBoxKey.rcmdLiveDensity, defaultValue: 10);
+
   /// 首页推荐来源。新键优先，旧版本只存了 [appRcmd] 布尔值，按原语义映射。
   static RcmdSource get rcmdSource {
     final index = _setting.get(
