@@ -365,7 +365,7 @@ class StoryFeedController extends GetxController {
         }
         _cancelStallWatchdog();
         final cur = currentItem;
-        if (cur != null && _autoRetryCount < 3 && !_isDisposed) {
+        if (cur != null && _autoRetryCount < 2 && !_isDisposed) {
           unawaited(
             playIndex(
               currentIndex.value,
@@ -574,7 +574,7 @@ class StoryFeedController extends GetxController {
         );
         return;
       }
-      if (_autoRetryCount < 3) {
+      if (_autoRetryCount < 2) {
         unawaited(
           playIndex(
             currentIndex.value,
@@ -800,15 +800,12 @@ class StoryFeedController extends GetxController {
   }) {
     CDNService? overrideCdn;
     if (useFallbackCdn) {
-      if (_autoRetryCount == 1) {
-        VideoUtils.reportCdnFailure(VideoUtils.activeCdn);
-      }
       final fallbacks = VideoUtils.getFallbackCdns();
       if (fallbacks.isNotEmpty) {
         final idx = (_autoRetryCount - 1).clamp(0, fallbacks.length - 1);
         overrideCdn = fallbacks[idx];
       } else {
-        overrideCdn = CDNService.backupUrl;
+        overrideCdn = CDNService.baseUrl;
       }
     }
     final dashVideos = data.dash?.video;
