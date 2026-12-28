@@ -50,6 +50,7 @@ abstract final class SettingBoxKey {
       appRcmd = 'appRcmd',
       rcmdSource = 'rcmdSource',
       enableRcmdLive = 'enableRcmdLive',
+      rcmdLiveDensity = 'rcmdLiveDensity',
       enableSaveLastData = 'enableSaveLastData',
       minDurationForRcmd = 'minDurationForRcmd',
       minPlayForRcmd = 'minPlayForRcmd',
