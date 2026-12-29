@@ -26,17 +26,41 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
   TabController? tabController;
 
   late final Rx<FollowOrderType> orderType = Pref.followOrderType.obs;
+  late final RxBool pinLiveTop = Pref.followPinLive.obs;
   final RxMap<int, LiveUserItem> liveMap = <int, LiveUserItem>{}.obs;
 
-  void toggleOrderType() {
-    final FollowOrderType type = orderType.value == .def ? .attention : .def;
+  void setOrderType(FollowOrderType type) {
+    final prev = orderType.value;
+    if (prev == type) return;
     orderType.value = type;
-    for (var e in tabs) {
+    GStorage.setting.put(SettingBoxKey.followOrderType, type.index);
+    final needReload = prev.type != type.type;
+    for (final e in tabs) {
       try {
-        Get.find<FollowChildController>(tag: '$tag${e.tagid}').onReload();
+        final child = Get.find<FollowChildController>(tag: '$tag${e.tagid}');
+        if (needReload) {
+          child.onReload();
+        } else {
+          child.applySortAndPin();
+        }
       } catch (_) {}
     }
-    GStorage.setting.put(SettingBoxKey.followOrderType, type.index);
+  }
+
+  void togglePinLiveTop([bool? value]) {
+    final next = value ?? !pinLiveTop.value;
+    if (pinLiveTop.value == next) return;
+    pinLiveTop.value = next;
+    GStorage.setting.put(SettingBoxKey.followPinLive, next);
+    resortAllTabs();
+  }
+
+  void resortAllTabs() {
+    for (final e in tabs) {
+      try {
+        Get.find<FollowChildController>(tag: '$tag${e.tagid}').applySortAndPin();
+      } catch (_) {}
+    }
   }
 
   @override
@@ -71,6 +95,7 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
           for (final item in items)
             if (item.roomId != null) item.mid: item,
       });
+      resortAllTabs();
     }
   }
 
