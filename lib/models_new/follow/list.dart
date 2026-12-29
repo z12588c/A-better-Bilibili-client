@@ -5,6 +5,7 @@ class FollowItemModel extends UpItem {
   int? attribute;
   String? sign;
   BaseOfficialVerify? officialVerify;
+  int? mtime;
 
   FollowItemModel({
     required super.mid,
@@ -13,6 +14,7 @@ class FollowItemModel extends UpItem {
     super.face,
     this.sign,
     this.officialVerify,
+    this.mtime,
   });
 
   factory FollowItemModel.fromJson(Map<String, dynamic> json) =>
@@ -27,5 +29,6 @@ class FollowItemModel extends UpItem {
             : BaseOfficialVerify.fromJson(
                 json['official_verify'] as Map<String, dynamic>,
               ),
+        mtime: json['mtime'] as int?,
       );
 }
