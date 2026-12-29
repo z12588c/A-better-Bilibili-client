@@ -1,10 +1,12 @@
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/rcmd_source.dart';
+import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart'
     show RefreshImplMixin;
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/rcmd_live_recommender.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 class RcmdController extends CommonListController with RefreshImplMixin {
@@ -27,8 +29,9 @@ class RcmdController extends CommonListController with RefreshImplMixin {
   }
 
   @override
-  Future<LoadingState> customGetData() {
-    return switch (rcmdSource) {
+  Future<LoadingState> customGetData() async {
+    final isRefresh = page == 0;
+    final res = await switch (rcmdSource) {
       RcmdSource.app => VideoHttp.rcmdVideoListApp(freshIdx: page),
       // 桌面端：与官方 Windows 客户端一致，每次请求 30 条
       RcmdSource.desktop => VideoHttp.rcmdVideoList(
@@ -38,6 +41,14 @@ class RcmdController extends CommonListController with RefreshImplMixin {
       ),
       RcmdSource.web => VideoHttp.rcmdVideoList(freshIdx: page, ps: 20),
     };
+    if (Pref.enableRcmdLive && res is Success<List<BaseRcmdVideoItemModel>>) {
+      final injected = await RcmdLiveRecommender.injectIntoRcmdList(
+        res.response,
+        isRefresh: isRefresh,
+      );
+      return Success(injected);
+    }
+    return res;
   }
 
   @override
