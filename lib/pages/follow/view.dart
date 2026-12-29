@@ -5,6 +5,7 @@ import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/models/common/follow_order_type.dart';
 import 'package:PiliPlus/models/member/tags.dart';
 import 'package:PiliPlus/pages/common/fab_mixin.dart';
 import 'package:PiliPlus/pages/follow/child/child_controller.dart';
@@ -76,11 +77,13 @@ class _FollowPageState extends State<FollowPage>
                   bottom: kFloatingActionButtonMargin + padding.bottom,
                 ),
                 child: FloatingActionButton.extended(
-                  onPressed: _followController.toggleOrderType,
-                  icon: const Icon(Icons.format_list_bulleted, size: 20),
-                  label: Obx(
-                    () => Text(_followController.orderType.value.title),
-                  ),
+                  onPressed: _showSortAndPinSheet,
+                  icon: const Icon(Icons.sort, size: 20),
+                  label: Obx(() {
+                    final title = _followController.orderType.value.title;
+                    final pin = _followController.pinLiveTop.value;
+                    return Text(pin ? '$title · 直播置顶' : title);
+                  }),
                 ),
               ),
             )
@@ -269,6 +272,72 @@ class _FollowPageState extends State<FollowPage>
           ),
         ],
       ),
+    );
+  }
+
+  void _showSortAndPinSheet() {
+    showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      clipBehavior: Clip.hardEdge,
+      builder: (context) {
+        final theme = Theme.of(context);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 12, bottom: 16),
+          child: Obx(() {
+            final currentOrder = _followController.orderType.value;
+            final pinLive = _followController.pinLiveTop.value;
+            final liveCount = _followController.liveMap.length;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.live_tv_rounded),
+                  title: const Text('正在直播 UP 置顶'),
+                  subtitle: Text(
+                    liveCount > 0
+                        ? '当前有 $liveCount 位关注正在直播'
+                        : '将正在直播的关注 UP 优先排在列表顶部',
+                  ),
+                  value: pinLive,
+                  onChanged: (value) {
+                    _followController.togglePinLiveTop(value);
+                  },
+                ),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Text(
+                    '排序方式',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                ),
+                for (final type in FollowOrderType.values)
+                  ListTile(
+                    leading: Icon(
+                      type == currentOrder
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      color: type == currentOrder
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.outline,
+                    ),
+                    title: Text(type.title),
+                    selected: type == currentOrder,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      _followController.setOrderType(type);
+                    },
+                  ),
+              ],
+            );
+          }),
+        );
+      },
     );
   }
 }
