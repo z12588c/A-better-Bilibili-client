@@ -154,6 +154,7 @@ abstract final class SettingBoxKey {
       cachePlayInfo = 'cachePlayInfo',
       imageSavePath = 'imageSavePath',
       followOrderType = 'followOrderType',
+      followPinLive = 'followPinLive',
       enableImgMenu = 'enableImgMenu',
       showDynDispute = 'showDynDispute',
       touchSlopH = 'touchSlopH',
