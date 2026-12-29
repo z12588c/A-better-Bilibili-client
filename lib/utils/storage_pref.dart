@@ -1059,11 +1059,19 @@ abstract final class Pref {
     defaultValue: PlatformUtils.isMobile,
   );
 
-  static FollowOrderType get followOrderType =>
-      FollowOrderType.values[_setting.get(
-        SettingBoxKey.followOrderType,
-        defaultValue: FollowOrderType.def.index,
-      )];
+  static FollowOrderType get followOrderType {
+    final index = _setting.get(
+      SettingBoxKey.followOrderType,
+      defaultValue: FollowOrderType.def.index,
+    );
+    if (index >= 0 && index < FollowOrderType.values.length) {
+      return FollowOrderType.values[index];
+    }
+    return FollowOrderType.def;
+  }
+
+  static bool get followPinLive =>
+      _setting.get(SettingBoxKey.followPinLive, defaultValue: true);
 
   static bool get enableImgMenu =>
       _setting.get(SettingBoxKey.enableImgMenu, defaultValue: false);
