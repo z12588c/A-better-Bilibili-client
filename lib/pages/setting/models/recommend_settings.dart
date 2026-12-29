@@ -3,6 +3,7 @@ import 'package:PiliPlus/models/common/rcmd_source.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
+import 'package:PiliPlus/utils/rcmd_live_recommender.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -21,12 +22,13 @@ List<SettingsModel> get recommendSettings => [
   ),
   SwitchModel(
     title: '首页推送直播',
-    subtitle: '开启后首页推荐流将推送直播卡片，关闭则过滤直播',
+    subtitle: '开启后首页推荐流按设定密度结合观看偏好推荐直播，关闭则过滤直播',
     leading: const Icon(Icons.live_tv_outlined),
     setKey: SettingBoxKey.enableRcmdLive,
     defaultVal: false,
     onChanged: (value) {
       VideoHttp.enableRcmdLive = value;
+      RcmdLiveRecommender.resetSession();
       try {
         Get.find<RcmdController>()
           ..lastRefreshAt = null
@@ -35,6 +37,12 @@ List<SettingsModel> get recommendSettings => [
         if (kDebugMode) debugPrint('$e');
       }
     },
+  ),
+  NormalModel(
+    title: '首页直播推荐密度',
+    getSubtitle: () => '每 ${Pref.rcmdLiveDensity} 个视频推荐 1 个直播',
+    leading: const Icon(Icons.tune_outlined),
+    onTap: _showRcmdLiveDensityDialog,
   ),
   SwitchModel(
     title: '保留首页推荐刷新',
@@ -170,4 +178,38 @@ void _switchRcmdSource(RcmdSource value, VoidCallback setState) {
     if (kDebugMode) debugPrint('$e');
   }
   SmartDialog.showToast('已切换为${value.label}');
+}
+const List<int> _kRcmdLiveDensityOptions = [6, 8, 10, 12, 16, 20];
+
+Future<void> _showRcmdLiveDensityDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final res = await showDialog<int>(
+    context: context,
+    builder: (context) => SelectDialog<int>(
+      title: '首页直播推荐密度',
+      value: Pref.rcmdLiveDensity,
+      values: _kRcmdLiveDensityOptions
+          .map((e) => (e, '每 $e 个视频 1 个直播'))
+          .toList(),
+    ),
+  );
+  if (res != null) {
+    GStorage.setting
+        .put(SettingBoxKey.rcmdLiveDensity, res)
+        .whenComplete(setState);
+    RcmdLiveRecommender.density = res;
+    RcmdLiveRecommender.resetSession();
+    if (Pref.enableRcmdLive) {
+      try {
+        Get.find<RcmdController>()
+          ..lastRefreshAt = null
+          ..onReload();
+      } catch (e) {
+        if (kDebugMode) debugPrint('$e');
+      }
+    }
+    SmartDialog.showToast('已设为每 $res 个视频推荐 1 个直播');
+  }
 }
