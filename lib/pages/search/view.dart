@@ -61,6 +61,7 @@ class _SearchPageState extends State<SearchPage> {
         child: ViewInsetsSafeArea(
           child: CustomScrollView(
             slivers: [
+              _buildActiveFilterBar(),
               if (_searchController.searchSuggestion) _buildSearchSuggest(),
               if (isPortrait) ...[
                 ?trending,
@@ -102,6 +103,36 @@ class _SearchPageState extends State<SearchPage> {
               )
             : const SizedBox.shrink(),
       ),
+      Obx(() {
+        final active = _searchController.keywordFilter.value.hasAdvancedRules;
+        return IconButton(
+          tooltip: '详细搜索条件（包含/排除关键词）',
+          icon: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(
+                Icons.tune_rounded,
+                size: 21,
+                color: active ? theme.colorScheme.primary : null,
+              ),
+              if (active)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          onPressed: () => _searchController.openAdvancedFilter(context),
+        );
+      }),
       IconButton(
         tooltip: '清空',
         icon: const Icon(Icons.clear, size: 22),
@@ -128,6 +159,63 @@ class _SearchPageState extends State<SearchPage> {
       onSubmitted: (value) => _searchController.submit(),
     ),
   );
+
+  Widget _buildActiveFilterBar() {
+    return Obx(() {
+      final f = _searchController.keywordFilter.value;
+      if (!f.hasAdvancedRules) return const SliverToBoxAdapter();
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (f.anyKeywords.isNotEmpty)
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          '含任一: ${f.anyKeywords.join(' / ')}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () =>
+                            _searchController.openAdvancedFilter(context),
+                      ),
+                    if (f.excludeKeywords.isNotEmpty)
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor:
+                            theme.colorScheme.errorContainer.withValues(alpha: 0.45),
+                        label: Text(
+                          '排除: ${f.excludeKeywords.join(' ')}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
+                        ),
+                        onPressed: () =>
+                            _searchController.openAdvancedFilter(context),
+                      ),
+                  ],
+                ),
+              ),
+              TextButton(
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: _searchController.clearAdvancedFilter,
+                child: const Text('清空条件', style: TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+  }
 
   Widget _buildSearchSuggest() {
     return Obx(() {
