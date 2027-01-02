@@ -11,25 +11,96 @@ class AiParsedSearchResult {
     required this.filter,
     required this.summary,
     required this.usedAi,
+    this.error,
+    this.model,
+    this.elapsedMs,
   });
 
   final SearchKeywordFilter filter;
   final String summary;
   final bool usedAi;
+  final String? error;
+  final String? model;
+  final int? elapsedMs;
+}
+
+class AiFilterResult<T> {
+  const AiFilterResult({
+    required this.items,
+    required this.usedAi,
+    required this.keptCount,
+    required this.totalCount,
+    this.model,
+    this.elapsedMs,
+    this.error,
+  });
+
+  final List<T> items;
+  final bool usedAi;
+  final int keptCount;
+  final int totalCount;
+  final String? model;
+  final int? elapsedMs;
+  final String? error;
+}
+
+class _AiProviderPreset {
+  const _AiProviderPreset({
+    required this.name,
+    required this.baseUrl,
+    required this.defaultModel,
+    required this.models,
+  });
+
+  final String name;
+  final String baseUrl;
+  final String defaultModel;
+  final List<String> models;
 }
 
 /// 详细搜索 AI 辅助工具：
-/// 1. 复用双语字幕翻译的 OpenAI 兼容接口配置（DeepSeek / 硅基流动 / OpenAI / Gemini 等），一次配置全局通用；
-/// 2. 支持自然语言意图解析为「含全部 / 含任一 / 排除词」结构化条件（未配置 Key 时自动降级为本地中文意图解析）；
-/// 3. 支持对搜索结果页进行 AI 语义过滤与相关性重排。
+/// 1. 复用双语字幕翻译的 OpenAI 兼容接口配置，支持服务商预设、在线拉取模型列表与连接测试；
+/// 2. 支持自然语言意图解析为「含全部 / 含任一 / 排除词 / 限定UP主 / 排除转载切片」，并明确展示调用状态或错误原因；
+/// 3. 支持带明确 `UP主/标题/标签/简介` 结构的 AI 语义过滤与相关性重排，并在界面实时展示调用结果。
 abstract final class SearchAiHelper {
   static final Dio _dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 20),
-      sendTimeout: const Duration(seconds: 10),
+      connectTimeout: const Duration(seconds: 12),
+      receiveTimeout: const Duration(seconds: 25),
+      sendTimeout: const Duration(seconds: 12),
     ),
   );
+
+  static const List<_AiProviderPreset> _presets = <_AiProviderPreset>[
+    _AiProviderPreset(
+      name: 'DeepSeek',
+      baseUrl: 'api.deepseek.com/v1',
+      defaultModel: 'deepseek-chat',
+      models: <String>['deepseek-chat', 'deepseek-reasoner'],
+    ),
+    _AiProviderPreset(
+      name: '硅基流动',
+      baseUrl: 'api.siliconflow.cn/v1',
+      defaultModel: 'Qwen/Qwen2.5-7B-Instruct',
+      models: <String>[
+        'Qwen/Qwen2.5-7B-Instruct',
+        'deepseek-ai/DeepSeek-V3',
+        'THUDM/glm-4-9b-chat',
+      ],
+    ),
+    _AiProviderPreset(
+      name: 'OpenAI',
+      baseUrl: 'api.openai.com/v1',
+      defaultModel: 'gpt-4o-mini',
+      models: <String>['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
+    ),
+    _AiProviderPreset(
+      name: 'Gemini 兼容',
+      baseUrl: 'generativelanguage.googleapis.com/v1beta/openai',
+      defaultModel: 'gemini-2.5-flash',
+      models: <String>['gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+    ),
+  ];
 
   static bool get isConfigured => SubtitleTranslator.apiKey.trim().isNotEmpty;
 
@@ -38,15 +109,164 @@ abstract final class SearchAiHelper {
     return m.isNotEmpty ? m : 'gpt-4o-mini';
   }
 
-  static String _buildEndpoint() {
-    final base = SubtitleTranslator.apiBaseUrl.trim().replaceAll(
+  static String _normalizeBaseUrl(String raw) {
+    final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.isEmpty) {
+      return Uri.https('api.openai.com', '/v1').toString();
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final slashIdx = trimmed.indexOf('/');
+    if (slashIdx == -1) {
+      return Uri.https(trimmed).toString();
+    }
+    return Uri.https(
+      trimmed.substring(0, slashIdx),
+      trimmed.substring(slashIdx),
+    ).toString();
+  }
+
+  static String _buildChatEndpoint([String? customBase]) {
+    final raw = (customBase ?? SubtitleTranslator.apiBaseUrl).trim().replaceAll(
       RegExp(r'/+$'),
       '',
     );
-    final effective = base.isEmpty ? 'https://api.openai.com/v1' : base;
+    final effective = _normalizeBaseUrl(raw);
     return effective.endsWith('/chat/completions')
         ? effective
         : '$effective/chat/completions';
+  }
+
+  static String _buildModelsEndpoint(String customBase) {
+    var raw = _normalizeBaseUrl(customBase);
+    if (raw.endsWith('/chat/completions')) {
+      raw = raw.substring(0, raw.length - '/chat/completions'.length);
+    }
+    return raw.endsWith('/models') ? raw : '$raw/models';
+  }
+
+  static String _describeError(Object e) {
+    if (e is DioException) {
+      final code = e.response?.statusCode;
+      final body = e.response?.data;
+      String? apiMsg;
+      if (body is Map) {
+        apiMsg = body['error']?['message']?.toString() ??
+            body['message']?.toString();
+      } else if (body is String && body.isNotEmpty) {
+        try {
+          final parsed = jsonDecode(body);
+          if (parsed is Map) {
+            apiMsg = parsed['error']?['message']?.toString() ??
+                parsed['message']?.toString();
+          }
+        } catch (_) {
+          apiMsg = body.length > 80 ? body.substring(0, 80) : body;
+        }
+      }
+      if (code != null) {
+        return apiMsg != null && apiMsg.isNotEmpty
+            ? 'HTTP $code: $apiMsg'
+            : 'HTTP $code';
+      }
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
+        return '请求超时';
+      }
+      return e.message ?? '网络连接失败';
+    }
+    return e.toString();
+  }
+
+  /// 从服务商拉取可用模型列表（OpenAI 兼容 `GET /models`）。
+  static Future<({List<String> models, String? error})> fetchAvailableModels({
+    required String baseUrl,
+    required String apiKey,
+  }) async {
+    if (apiKey.trim().isEmpty) {
+      return (models: const <String>[], error: '请先填写 API Key');
+    }
+    try {
+      final res = await _dio.get<dynamic>(
+        _buildModelsEndpoint(baseUrl),
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer ${apiKey.trim()}',
+          },
+          receiveTimeout: const Duration(seconds: 12),
+        ),
+      );
+      final data =
+          res.data is String ? jsonDecode(res.data as String) : res.data;
+      final list = data is Map ? data['data'] : null;
+      if (list is List) {
+        final out = <String>[];
+        final seen = <String>{};
+        for (final item in list) {
+          final id = item is Map ? item['id']?.toString().trim() : null;
+          if (id != null && id.isNotEmpty && seen.add(id)) {
+            out.add(id);
+          }
+        }
+        out.sort();
+        if (out.isEmpty) {
+          return (models: const <String>[], error: '接口返回模型列表为空');
+        }
+        return (models: out, error: null);
+      }
+      return (models: const <String>[], error: '返回格式不支持解析模型列表');
+    } catch (e) {
+      return (models: const <String>[], error: _describeError(e));
+    }
+  }
+
+  /// 发送极简测试请求，确认接口 URL、Key 与模型可用。
+  static Future<({bool ok, String message})> testConnection({
+    required String baseUrl,
+    required String apiKey,
+    required String model,
+  }) async {
+    if (apiKey.trim().isEmpty) {
+      return (ok: false, message: '请先填写 API Key');
+    }
+    final useModel = model.trim().isEmpty ? 'gpt-4o-mini' : model.trim();
+    final sw = Stopwatch()..start();
+    try {
+      final res = await _dio.post<dynamic>(
+        _buildChatEndpoint(baseUrl),
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer ${apiKey.trim()}',
+            'Content-Type': 'application/json',
+          },
+          receiveTimeout: const Duration(seconds: 15),
+        ),
+        data: {
+          'model': useModel,
+          'max_tokens': 16,
+          'temperature': 0,
+          'messages': [
+            {'role': 'user', 'content': 'Reply OK'},
+          ],
+        },
+      );
+      sw.stop();
+      final data =
+          res.data is String ? jsonDecode(res.data as String) : res.data;
+      final content =
+          (data?['choices']?[0]?['message']?['content'] as String?)?.trim() ??
+          '';
+      if (content.isNotEmpty) {
+        return (
+          ok: true,
+          message: '连接成功（$useModel · ${sw.elapsedMilliseconds}ms）',
+        );
+      }
+      return (ok: false, message: '接口返回为空，请检查 Base URL 或模型名');
+    } catch (e) {
+      return (ok: false, message: '连接失败：${_describeError(e)}');
+    }
   }
 
   /// 将用户的自然语言需求解析为结构化搜索条件。
@@ -63,10 +283,12 @@ abstract final class SearchAiHelper {
       );
     }
 
+    String? aiError;
     if (isConfigured) {
+      final sw = Stopwatch()..start();
       try {
         final res = await _dio.post<dynamic>(
-          _buildEndpoint(),
+          _buildChatEndpoint(),
           options: Options(
             headers: {
               'Authorization': 'Bearer ${SubtitleTranslator.apiKey.trim()}',
@@ -80,13 +302,14 @@ abstract final class SearchAiHelper {
               {
                 'role': 'system',
                 'content':
-                    '你是 B 站视频高级搜索意图解析助手。把用户的中文/外文自然语言搜索需求拆解为精准的 B 站搜索条件，并严格只输出 JSON（不要 Markdown 代码块或多余文字）：\n'
-                    '{"all":["核心必含短词1","核心短词2"],"any":["细分方向或近义词1","近义词2"],"exclude":["排除词1","排除词常见变体"],"summary":"用一句话简短说明你理解的搜索意图"}\n'
+                    '你是 B 站视频高级搜索意图解析助手。把用户的自然语言搜索需求拆解为精准的 B 站搜索条件，并严格只输出 JSON（不要 Markdown 代码块或多余文字）：\n'
+                    '{"all":["核心必含短词"],"any":["细分方向或近义词"],"exclude":["排除词"],"authors":["若指定了某UP主本人则填UP主名"],"excludeReposts":false,"summary":"一句话说明你理解的搜索意图"}\n'
                     '规则：\n'
-                    '1. all 放最核心的主题词（1~3个简短词，适合直接输入 B 站搜索框，不要放长句或助词）；\n'
-                    '2. any 放“或者/任一”条件及同义词/细分角度（0~4个短词）；\n'
-                    '3. exclude 放用户明确不要/排除的内容，并可适度补充1~2个高频同义变体（如“不要抽卡”可给出["抽卡","十连"]）；\n'
-                    '4. 如果用户没有排除需求，exclude 输出空数组 []。',
+                    '1. all 放最核心的主题词（1~3个简短词，不要保留“的/视频/相关”等助词，例如“血狼破军的测评视频”应拆为 all:["血狼破军","测评"]，而不是整句）；\n'
+                    '2. 如果用户说“某某的测评/某某本人的视频”或“不要转载/只要本人”，把该 UP 主名称填入 authors（例如 ["血狼破军"]），并把 excludeReposts 设为 true；\n'
+                    '3. 如果用户说不要转载/搬运/切片/录播，设 excludeReposts: true，并在 exclude 中补充 ["转载","搬运","切片","录播"]；\n'
+                    '4. any 放“或者/任一”条件及同义词（0~4个短词）；无则 []；\n'
+                    '5. 无排除词时 exclude 为 []，无指定 UP 主时 authors 为 []。',
               },
               {
                 'role': 'user',
@@ -95,6 +318,7 @@ abstract final class SearchAiHelper {
             ],
           },
         );
+        sw.stop();
 
         final data =
             res.data is String ? jsonDecode(res.data as String) : res.data;
@@ -119,37 +343,56 @@ abstract final class SearchAiHelper {
           final all = readList(jsonMap['all']);
           final any = readList(jsonMap['any']);
           final exclude = readList(jsonMap['exclude']);
-          final summary = (jsonMap['summary']?.toString().trim() ?? '');
+          final authors = readList(jsonMap['authors']);
+          final excludeReposts = jsonMap['excludeReposts'] == true;
+          final rawSummary = (jsonMap['summary']?.toString().trim() ?? '');
 
-          if (all.isNotEmpty || any.isNotEmpty || exclude.isNotEmpty) {
+          if (all.isNotEmpty ||
+              any.isNotEmpty ||
+              exclude.isNotEmpty ||
+              authors.isNotEmpty) {
+            final sec = (sw.elapsedMilliseconds / 1000).toStringAsFixed(1);
+            final summary = rawSummary.isNotEmpty
+                ? '✓ AI 已解析（$modelLabel · ${sec}s）：$rawSummary'
+                : '✓ AI 已解析（$modelLabel · ${sec}s）：${_formatBrief(all, any, exclude, authors, excludeReposts)}';
             return AiParsedSearchResult(
               filter: SearchKeywordFilter(
                 allKeywords: all,
                 anyKeywords: any,
                 excludeKeywords: exclude,
+                onlyAuthors: authors,
+                excludeReposts: excludeReposts,
                 naturalIntent: trimmed,
-                aiSummary: summary.isNotEmpty ? summary : null,
+                aiSummary: summary,
                 useAiFilter: useAiFilter,
               ),
-              summary: summary.isNotEmpty
-                  ? summary
-                  : 'AI 已解析为 ${_formatBrief(all, any, exclude)}',
+              summary: summary,
               usedAi: true,
+              model: modelLabel,
+              elapsedMs: sw.elapsedMilliseconds,
             );
           }
+          aiError = 'AI 返回内容无法解析为有效 JSON';
+        } else {
+          aiError = 'AI 返回格式异常';
         }
-      } catch (_) {
-        // 网络或接口异常时自动降级到本地自然语言解析
+      } catch (e) {
+        aiError = _describeError(e);
       }
     }
 
-    return parseLocalNaturalQuery(trimmed, useAiFilter: useAiFilter);
+    return parseLocalNaturalQuery(
+      trimmed,
+      useAiFilter: useAiFilter,
+      fallbackError: aiError,
+    );
   }
 
-  /// 本地中文自然语言降级解析（无需 API Key 也能识别“不要/排除/或者/-词”等常见表达）。
+  /// 本地中文自然语言降级解析（支持“不要转载/搬运/切片”、“XXX的测评视频”等常见结构）。
   static AiParsedSearchResult parseLocalNaturalQuery(
     String rawInput, {
     bool useAiFilter = false,
+    String? fallbackError,
   }) {
     var text = rawInput.trim();
     if (text.isEmpty) {
@@ -161,20 +404,31 @@ abstract final class SearchAiHelper {
     }
 
     final exclude = <String>[];
+    final authors = <String>[];
+    var excludeReposts = false;
     final seenEx = <String>{};
+    final seenAuthors = <String>{};
+
     void addExclude(String raw) {
       final cleaned = raw
           .replaceAll(RegExp(r'(相关|内容|视频|类|的|等)$'), '')
           .trim();
       for (final part in cleaned.split(RegExp(r'[\s,，、/和与及或]+'))) {
-        final w = part.trim();
-        if (w.isNotEmpty && seenEx.add(w.toLowerCase())) {
+        final w = part.replaceAll(RegExp(r'的$'), '').trim();
+        if (w.isEmpty) continue;
+        if (w.contains('转载') ||
+            w.contains('搬运') ||
+            w.contains('切片') ||
+            w.contains('录播')) {
+          excludeReposts = true;
+        }
+        if (seenEx.add(w.toLowerCase())) {
           exclude.add(w);
         }
       }
     }
 
-    // 1. 提取中文排除从句，例如 “，不要抽卡和剧情解说” / “排除广告” / “不含二创”
+    // 1. 提取中文排除从句
     final cnExcludeReg = RegExp(
       r'(?:[,，。；;\s]*(?:但是?|但)?(?:不要|排除|不含|不包含|不看|过滤掉?|去掉|屏蔽|除了))\s*([^,，。；;]+)',
     );
@@ -189,13 +443,39 @@ abstract final class SearchAiHelper {
       return ' ';
     });
 
-    // 3. 清理口语前缀/后缀
+    // 3. 提取 `up:名称` / `@名称`
+    text = text.replaceAllMapped(
+      RegExp(r'(?:^|\s)(?:up[:：]|@)([^\s,，。；;]+)', caseSensitive: false),
+      (m) {
+        final name = (m.group(1) ?? '').trim();
+        if (name.isNotEmpty && seenAuthors.add(name.toLowerCase())) {
+          authors.add(name);
+        }
+        return ' ';
+      },
+    );
+
+    // 4. 清理口语前缀/后缀
     text = text
-        .replaceAll(RegExp(r'^(?:帮我|请帮我|我想|想|我要|给我)?(?:找一下|找|搜一下|搜|搜索|看看|看)'), '')
-        .replaceAll(RegExp(r'(?:的视频|相关视频|的视频教程|的内容)$'), '')
+        .replaceAll(
+          RegExp(r'^(?:帮我|请帮我|我想|想|我要|给我)?(?:找一下|找|搜一下|搜|搜索|看看|看)'),
+          '',
+        )
+        .replaceAll(RegExp(r'(?:的视频|相关视频|视频|教程视频|的内容)$'), '')
         .replaceAll('｜', '|')
         .replaceAll(RegExp(r'\s*(?:或者|或是|或)\s*'), '|')
         .trim();
+
+    // 5. 拆分中文「A的B」结构（例如“血狼破军的测评” -> 拆为 “血狼破军” + “测评”）
+    final possessiveMatch = RegExp(r'^([^\s,，。；;的]{2,14})的(.+)$').firstMatch(text);
+    if (possessiveMatch != null) {
+      final left = possessiveMatch.group(1)!.trim();
+      final right = possessiveMatch.group(2)!.trim();
+      if (excludeReposts && seenAuthors.add(left.toLowerCase())) {
+        authors.add(left);
+      }
+      text = '$left $right';
+    }
 
     final all = <String>[];
     final any = <String>[];
@@ -224,23 +504,39 @@ abstract final class SearchAiHelper {
       allKeywords: all,
       anyKeywords: any,
       excludeKeywords: exclude,
+      onlyAuthors: authors,
+      excludeReposts: excludeReposts,
       naturalIntent: rawInput.trim(),
       useAiFilter: useAiFilter,
     );
+
+    final brief = _formatBrief(all, any, exclude, authors, excludeReposts);
+    final summary = fallbackError != null
+        ? '⚠ AI 调用失败（$fallbackError），已降级本地解析：$brief'
+        : (isConfigured
+              ? '本地解析：$brief'
+              : '本地规则已解析：$brief（点击右上角「配置 AI」启用大模型语义理解）');
+
     return AiParsedSearchResult(
       filter: filter,
-      summary: '本地规则已解析：${_formatBrief(all, any, exclude)}（配置 AI Key 后支持语义理解）',
+      summary: summary,
       usedAi: false,
+      error: fallbackError,
     );
   }
 
-  /// 使用 AI 对当前页搜索结果进行语义过滤与相关性重排。
-  static Future<List<T>> filterAndRankItems<T>(
+  /// 使用 AI 对当前页搜索结果进行语义过滤与相关性重排（返回详细状态以便界面可见）。
+  static Future<AiFilterResult<T>> filterAndRankItems<T>(
     List<T> items,
     SearchKeywordFilter filter,
   ) async {
     if (!isConfigured || !filter.useAiFilter || items.length <= 1) {
-      return items;
+      return AiFilterResult<T>(
+        items: items,
+        usedAi: false,
+        keptCount: items.length,
+        totalCount: items.length,
+      );
     }
 
     const maxBatch = 24;
@@ -249,11 +545,11 @@ abstract final class SearchAiHelper {
 
     final listBuf = StringBuffer();
     for (var i = 0; i < head.length; i++) {
-      var text = SearchKeywordFilter.extractSearchableText(head[i])
+      var text = SearchKeywordFilter.extractStructuredText(head[i])
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
-      if (text.length > 110) {
-        text = text.substring(0, 110);
+      if (text.length > 130) {
+        text = text.substring(0, 130);
       }
       listBuf.writeln('[$i] $text');
     }
@@ -262,25 +558,32 @@ abstract final class SearchAiHelper {
     if (filter.naturalIntent != null && filter.naturalIntent!.isNotEmpty) {
       intentDesc.writeln('用户自然语言需求：${filter.naturalIntent}');
     }
+    if (filter.onlyAuthors.isNotEmpty) {
+      intentDesc.writeln('限定 UP 主（必须为本人投稿）：${filter.onlyAuthors.join("、")}');
+    }
     if (filter.allKeywords.isNotEmpty) {
       intentDesc.writeln('必含主题：${filter.allKeywords.join("、")}');
     }
     if (filter.anyKeywords.isNotEmpty) {
       intentDesc.writeln('希望包含方向（任一即可）：${filter.anyKeywords.join("、")}');
     }
+    if (filter.excludeReposts) {
+      intentDesc.writeln('必须排除转载、搬运、切片、录播、他人二创等非本人原稿视频（请重点核对 UP主 字段）');
+    }
     if (filter.excludeKeywords.isNotEmpty) {
       intentDesc.writeln('必须排除的内容：${filter.excludeKeywords.join("、")}');
     }
 
+    final sw = Stopwatch()..start();
     try {
       final res = await _dio.post<dynamic>(
-        _buildEndpoint(),
+        _buildChatEndpoint(),
         options: Options(
           headers: {
             'Authorization': 'Bearer ${SubtitleTranslator.apiKey.trim()}',
             'Content-Type': 'application/json',
           },
-          receiveTimeout: const Duration(seconds: 12),
+          receiveTimeout: const Duration(seconds: 15),
         ),
         data: {
           'model': modelLabel,
@@ -289,7 +592,7 @@ abstract final class SearchAiHelper {
             {
               'role': 'system',
               'content':
-                  '你是 B 站搜索结果语义精排助手。根据用户的搜索需求，从给定的候选列表 [0..N] 中选出真正符合意图且不触犯排除项的条目索引，按相关性从高到低排序，严格只输出 JSON 整数数组，例如 [3, 0, 5, 1]。不要输出任何解释或 Markdown。若都不符合则输出 []。',
+                  '你是 B 站搜索结果语义精排助手。根据用户需求，仔细检查每条候选的「UP主、标题、标签、简介」，选出真正符合意图且不触犯排除条件（含排除转载/搬运/切片/非本人投稿）的条目索引，按相关性从高到低排序。严格只输出 JSON 整数数组，例如 [3, 0, 5]。不要输出任何解释或 Markdown。若都不符合则输出 []。',
             },
             {
               'role': 'user',
@@ -298,6 +601,7 @@ abstract final class SearchAiHelper {
           ],
         },
       );
+      sw.stop();
 
       final data =
           res.data is String ? jsonDecode(res.data as String) : res.data;
@@ -305,10 +609,28 @@ abstract final class SearchAiHelper {
           (data?['choices']?[0]?['message']?['content'] as String?)?.trim() ??
           '';
       final match = RegExp(r'\[[\d,\s]*\]').firstMatch(content);
-      if (match == null) return items;
+      if (match == null) {
+        return AiFilterResult<T>(
+          items: items,
+          usedAi: false,
+          keptCount: items.length,
+          totalCount: items.length,
+          model: modelLabel,
+          error: 'AI 返回格式非索引数组',
+        );
+      }
 
       final decoded = jsonDecode(match.group(0)!);
-      if (decoded is! List) return items;
+      if (decoded is! List) {
+        return AiFilterResult<T>(
+          items: items,
+          usedAi: false,
+          keptCount: items.length,
+          totalCount: items.length,
+          model: modelLabel,
+          error: 'AI 返回 JSON 格式异常',
+        );
+      }
 
       final seen = <int>{};
       final ranked = <T>[];
@@ -318,97 +640,305 @@ abstract final class SearchAiHelper {
           ranked.add(head[idx]);
         }
       }
-      // 防止 AI 过于严格导致误清空整个页面：若结果为空则回退原列表
-      if (ranked.isEmpty) return items;
-      return <T>[...ranked, ...tail];
-    } catch (_) {
-      return items;
+      if (ranked.isEmpty) {
+        return AiFilterResult<T>(
+          items: items,
+          usedAi: true,
+          keptCount: 0,
+          totalCount: head.length,
+          model: modelLabel,
+          elapsedMs: sw.elapsedMilliseconds,
+          error: '本页无完全匹配项，已保留规则结果',
+        );
+      }
+      return AiFilterResult<T>(
+        items: <T>[...ranked, ...tail],
+        usedAi: true,
+        keptCount: ranked.length,
+        totalCount: head.length,
+        model: modelLabel,
+        elapsedMs: sw.elapsedMilliseconds,
+      );
+    } catch (e) {
+      return AiFilterResult<T>(
+        items: items,
+        usedAi: false,
+        keptCount: items.length,
+        totalCount: items.length,
+        model: modelLabel,
+        error: _describeError(e),
+      );
     }
   }
 
-  /// 弹出 AI 接口配置对话框（与双语字幕翻译共用配置，一次设置全局生效）。
+  /// 弹出 AI 接口配置对话框（支持服务商预设、在线拉取模型选择、自定义模型与连接测试）。
   static Future<bool?> showAiConfigDialog(BuildContext context) {
     final baseCtrl = TextEditingController(text: SubtitleTranslator.apiBaseUrl);
     final keyCtrl = TextEditingController(text: SubtitleTranslator.apiKey);
     final modelCtrl = TextEditingController(text: SubtitleTranslator.apiModel);
 
+    var fetchedModels = <String>[];
+    var isFetchingModels = false;
+    var isTesting = false;
+    String? statusMsg;
+    var statusOk = false;
+
     return showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(
-          'AI 搜索接口设置',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        content: SizedBox(
-          width: 400,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '支持 OpenAI 兼容接口（DeepSeek / 硅基流动 / Gemini / OpenAI），与双语字幕 AI 配置共用。',
-                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: baseCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'API Base URL',
-                    hintText: '如 https://api.deepseek.com/v1',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: keyCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'API Key',
-                    hintText: 'sk-...',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: modelCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '模型名称',
-                    hintText: '如 deepseek-chat / gpt-4o-mini / gemini-2.5-flash',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-              ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          final theme = Theme.of(ctx);
+          final cs = theme.colorScheme;
+
+          final quickModels = <String>{
+            ...fetchedModels,
+            for (final p in _presets)
+              if (baseCtrl.text.trim().contains(p.baseUrl.split('/').first))
+                ...p.models,
+            if (modelCtrl.text.trim().isNotEmpty) modelCtrl.text.trim(),
+          }.toList();
+
+          return AlertDialog(
+            title: const Text(
+              'AI 搜索接口与模型设置',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final base = baseCtrl.text.trim();
-              final model = modelCtrl.text.trim();
-              SubtitleTranslator.apiBaseUrl =
-                  base.isEmpty ? 'https://api.openai.com/v1' : base;
-              SubtitleTranslator.apiKey = keyCtrl.text.trim();
-              SubtitleTranslator.apiModel =
-                  model.isEmpty ? 'gpt-4o-mini' : model;
-              Navigator.of(ctx).pop(true);
-              SmartDialog.showToast(
-                isConfigured ? 'AI 接口配置已保存' : '已清空 AI Key',
-              );
-            },
-            child: const Text('保存'),
-          ),
-        ],
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '支持 OpenAI 兼容接口（与双语字幕 AI 配置共用）。可点选服务商预设或拉取可用模型：',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final preset in _presets)
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(
+                              preset.name,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onPressed: () {
+                              baseCtrl.text = _normalizeBaseUrl(preset.baseUrl);
+                              modelCtrl.text = preset.defaultModel;
+                              setState(() {
+                                fetchedModels = List<String>.from(
+                                  preset.models,
+                                );
+                                statusMsg =
+                                    '已套用 ${preset.name} 预设（${preset.defaultModel}）';
+                                statusOk = true;
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: baseCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'API Base URL',
+                        hintText: '如 api.deepseek.com/v1',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: keyCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'API Key',
+                        hintText: 'sk-...',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: modelCtrl,
+                            decoration: const InputDecoration(
+                              labelText: '模型名称',
+                              hintText: '如 deepseek-chat / gpt-4o-mini',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          onPressed: isFetchingModels
+                              ? null
+                              : () async {
+                                  setState(() {
+                                    isFetchingModels = true;
+                                    statusMsg = '正在拉取可用模型列表...';
+                                    statusOk = false;
+                                  });
+                                  final res = await fetchAvailableModels(
+                                    baseUrl: baseCtrl.text,
+                                    apiKey: keyCtrl.text,
+                                  );
+                                  if (!ctx.mounted) return;
+                                  setState(() {
+                                    isFetchingModels = false;
+                                    if (res.models.isNotEmpty) {
+                                      fetchedModels = res.models;
+                                      if (modelCtrl.text.trim().isEmpty ||
+                                          !res.models.contains(
+                                            modelCtrl.text.trim(),
+                                          )) {
+                                        modelCtrl.text = res.models.first;
+                                      }
+                                      statusMsg =
+                                          '已获取 ${res.models.length} 个模型，点击下方可选用';
+                                      statusOk = true;
+                                    } else {
+                                      statusMsg =
+                                          '拉取模型失败：${res.error ?? "未知错误"}';
+                                      statusOk = false;
+                                    }
+                                  });
+                                },
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                          ),
+                          child: isFetchingModels
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text(
+                                  '拉取模型',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                        ),
+                      ],
+                    ),
+                    if (quickModels.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 110),
+                        child: SingleChildScrollView(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final m in quickModels.take(30))
+                                ChoiceChip(
+                                  visualDensity: VisualDensity.compact,
+                                  selected: modelCtrl.text.trim() == m,
+                                  label: Text(
+                                    m,
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  onSelected: (_) {
+                                    modelCtrl.text = m;
+                                    setState(() {});
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (statusMsg != null && statusMsg!.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (statusOk
+                                  ? cs.primaryContainer
+                                  : cs.errorContainer)
+                              .withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          statusMsg!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: statusOk
+                                ? cs.onPrimaryContainer
+                                : cs.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isTesting
+                    ? null
+                    : () async {
+                        setState(() {
+                          isTesting = true;
+                          statusMsg = '正在测试连接...';
+                          statusOk = false;
+                        });
+                        final res = await testConnection(
+                          baseUrl: baseCtrl.text,
+                          apiKey: keyCtrl.text,
+                          model: modelCtrl.text,
+                        );
+                        if (!ctx.mounted) return;
+                        setState(() {
+                          isTesting = false;
+                          statusMsg = res.message;
+                          statusOk = res.ok;
+                        });
+                      },
+                child: Text(isTesting ? '测试中...' : '测试连接'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final base = baseCtrl.text.trim();
+                  final model = modelCtrl.text.trim();
+                  SubtitleTranslator.apiBaseUrl = _normalizeBaseUrl(base);
+                  SubtitleTranslator.apiKey = keyCtrl.text.trim();
+                  SubtitleTranslator.apiModel =
+                      model.isEmpty ? 'gpt-4o-mini' : model;
+                  Navigator.of(ctx).pop(true);
+                  SmartDialog.showToast(
+                    isConfigured
+                        ? 'AI 配置已保存（$modelLabel）'
+                        : '已清空 AI Key',
+                  );
+                },
+                child: const Text('保存'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -433,10 +963,14 @@ abstract final class SearchAiHelper {
     List<String> all,
     List<String> any,
     List<String> exclude,
+    List<String> authors,
+    bool excludeReposts,
   ) {
     final parts = <String>[];
+    if (authors.isNotEmpty) parts.add('仅看UP[${authors.join(" ")}]');
     if (all.isNotEmpty) parts.add('必含[${all.join(" ")}]');
     if (any.isNotEmpty) parts.add('任一[${any.join("/")}]');
+    if (excludeReposts) parts.add('排除转载/切片');
     if (exclude.isNotEmpty) parts.add('排除[${exclude.join(" ")}]');
     return parts.isEmpty ? '无有效条件' : parts.join(' · ');
   }
