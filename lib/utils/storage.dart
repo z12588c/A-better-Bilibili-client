@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:PiliPlus/models/common/rcmd_source.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models/user/danmaku_rule_adapter.dart';
 import 'package:PiliPlus/models/user/info.dart';
@@ -11,6 +12,7 @@ import 'package:PiliPlus/utils/accounts/account_type_adapter.dart';
 import 'package:PiliPlus/utils/accounts/cookie_jar_adapter.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/set_int_adapter.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:hive_ce/hive.dart';
@@ -65,6 +67,18 @@ abstract final class GStorage {
       ).then((res) => watchProgress = res),
     ]);
 
+    final isFreshInstall =
+        setting.isEmpty &&
+        video.isEmpty &&
+        historyWord.isEmpty &&
+        userInfo.isEmpty &&
+        localCache.isEmpty &&
+        watchProgress.isEmpty &&
+        Accounts.account.isEmpty;
+    if (isFreshInstall) {
+      await _seedOfficialBilibiliRcmdDefaults();
+    }
+
     for (final account in Accounts.account.values) {
       account
         ..cookieJar.setBuvid3()
@@ -82,6 +96,28 @@ abstract final class GStorage {
     } else {
       reply = null;
     }
+  }
+
+  /// 仅在全新安装（所有本地 Hive Box 均为空）时写入贴合原版 B 站的初始推荐设置，
+  /// 确保已安装/升级用户的既有设置与未改动默认项完全不受影响。
+  static Future<void> _seedOfficialBilibiliRcmdDefaults() {
+    final source = Pref.defaultRcmdSource;
+    return setting.putAll(<String, dynamic>{
+      SettingBoxKey.rcmdSource: source.index,
+      SettingBoxKey.appRcmd: source == RcmdSource.app,
+      SettingBoxKey.enableRcmdLive: true,
+      SettingBoxKey.rcmdLiveDensity: 10,
+      SettingBoxKey.enableSaveLastData: true,
+      SettingBoxKey.savedRcmdTip: true,
+      SettingBoxKey.showHotRcmd: true,
+      SettingBoxKey.minLikeRatioForRecommend: 0,
+      SettingBoxKey.minDurationForRcmd: 0,
+      SettingBoxKey.minPlayForRcmd: 0,
+      SettingBoxKey.banWordForRecommend: '',
+      SettingBoxKey.banWordForZone: '',
+      SettingBoxKey.exemptFilterForFollowed: true,
+      SettingBoxKey.applyFilterToRelatedVideos: false,
+    });
   }
 
   static String exportAllSettings() {
