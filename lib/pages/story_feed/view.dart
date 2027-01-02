@@ -9,6 +9,7 @@ import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
 import 'package:PiliPlus/pages/story_feed/widgets/story_danmaku_overlay.dart';
 import 'package:PiliPlus/pages/story_feed/widgets/story_split_reply_panel.dart';
 import 'package:PiliPlus/pages/story_feed/widgets/story_video_overlay.dart';
+import 'package:PiliPlus/utils/search_keyword_filter.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/simple_video_texture.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -88,6 +89,21 @@ class _StoryFeedPageState extends State<StoryFeedPage>
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) => _StorySettingsSheet(controller: _controller),
+    );
+  }
+
+  void _openKeywordSheet() {
+    _controller.refreshRecommendedKeywords();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: LiquidGlass.isEnabled
+          ? Colors.transparent
+          : const Color(0xFF1A1A1E),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => _StoryKeywordSheet(controller: _controller),
     );
   }
 
@@ -182,6 +198,35 @@ class _StoryFeedPageState extends State<StoryFeedPage>
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                const SizedBox(width: 8),
+                Obx(() {
+                  final kws = _controller.focusKeywords;
+                  final exs = _controller.excludeKeywords;
+                  final active = kws.isNotEmpty || exs.isNotEmpty;
+                  final label = kws.isNotEmpty
+                      ? '# ${kws.first}${kws.length > 1 ? ' +${kws.length - 1}' : ''}'
+                      : (exs.isNotEmpty ? '已排除 ${exs.length}' : '# 关键词');
+                  return ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: active
+                        ? const Color(0xCCFF6699)
+                        : Colors.black45,
+                    side: BorderSide(
+                      color: active ? const Color(0xFFFF8CB3) : Colors.white24,
+                    ),
+                    label: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: _openKeywordSheet,
+                  );
+                }),
                 const Spacer(),
                 Obx(
                   () => _controller.cleanMode.value
@@ -877,5 +922,422 @@ class _StorySettingsSheet extends StatelessWidget {
       side: BorderSide.none,
       onSelected: (_) => onTap(),
     );
+  }
+}
+
+/// 刷视频定向关键词与推荐关键词弹窗。
+class _StoryKeywordSheet extends StatefulWidget {
+  const _StoryKeywordSheet({required this.controller});
+
+  final StoryFeedController controller;
+
+  @override
+  State<_StoryKeywordSheet> createState() => _StoryKeywordSheetState();
+}
+
+class _StoryKeywordSheetState extends State<_StoryKeywordSheet> {
+  final TextEditingController _focusInput = TextEditingController();
+  final TextEditingController _excludeInput = TextEditingController();
+  late List<String> _focusList;
+  late List<String> _excludeList;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusList = List<String>.from(widget.controller.focusKeywords);
+    _excludeList = List<String>.from(widget.controller.excludeKeywords);
+  }
+
+  @override
+  void dispose() {
+    _focusInput.dispose();
+    _excludeInput.dispose();
+    super.dispose();
+  }
+
+  void _addFocusWords(String raw) {
+    final words = SearchKeywordFilter.splitKeywords(raw);
+    if (words.isEmpty) return;
+    final seen = _focusList.map((e) => e.toLowerCase()).toSet();
+    var added = false;
+    for (final w in words) {
+      if (seen.add(w.toLowerCase())) {
+        _focusList.add(w);
+        added = true;
+      }
+    }
+    _focusInput.clear();
+    if (added) {
+      setState(() {});
+      widget.controller.refreshRecommendedKeywords(
+        seedKeywords: _focusList,
+        excludeList: _excludeList,
+      );
+    }
+  }
+
+  void _addExcludeWords(String raw) {
+    final words = SearchKeywordFilter.splitKeywords(raw);
+    if (words.isEmpty) return;
+    final seen = _excludeList.map((e) => e.toLowerCase()).toSet();
+    var added = false;
+    for (final w in words) {
+      if (seen.add(w.toLowerCase())) {
+        _excludeList.add(w);
+        added = true;
+      }
+    }
+    _excludeInput.clear();
+    if (added) {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final body = SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '关键词定向刷视频',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (_focusList.isNotEmpty || _excludeList.isNotEmpty)
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _focusList.clear();
+                          _excludeList.clear();
+                        });
+                      },
+                      child: const Text(
+                        '清空全部',
+                        style: TextStyle(color: Colors.white60, fontSize: 12.5),
+                      ),
+                    ),
+                ],
+              ),
+              const Text(
+                '选定关键词后，后续刷视频将围绕这些主题持续推荐，支持空格一次添加多个',
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+
+              // 1. 已选定向关键词输入
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _focusInput,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: _addFocusWords,
+                      decoration: InputDecoration(
+                        hintText: '输入想刷的关键词（空格分隔）',
+                        hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                        filled: true,
+                        fillColor: Colors.white10,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF6699),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                    ),
+                    onPressed: () => _addFocusWords(_focusInput.text),
+                    child: const Text('添加'),
+                  ),
+                ],
+              ),
+              if (_focusList.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: _focusList
+                      .map(
+                        (kw) => InputChip(
+                          label: Text(
+                            '# $kw',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          backgroundColor: const Color(0x44FF6699),
+                          side: const BorderSide(color: Color(0x99FF6699)),
+                          deleteIconColor: Colors.white70,
+                          onDeleted: () {
+                            setState(() => _focusList.remove(kw));
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+
+              const SizedBox(height: 16),
+              // 2. 推荐关键词
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _focusList.isNotEmpty ? '为你推荐的关联关键词' : '推荐关键词（点击添加）',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Obx(
+                    () => TextButton.icon(
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: widget.controller.isLoadingKeywords.value
+                          ? null
+                          : () => widget.controller.refreshRecommendedKeywords(
+                                seedKeywords: _focusList,
+                                excludeList: _excludeList,
+                              ),
+                      icon: widget.controller.isLoadingKeywords.value
+                          ? const SizedBox(
+                              width: 13,
+                              height: 13,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.8,
+                                color: Colors.white60,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.refresh_rounded,
+                              size: 15,
+                              color: Colors.white70,
+                            ),
+                      label: const Text(
+                        '换一批',
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Obx(() {
+                final recs = widget.controller.recommendedKeywords
+                    .where(
+                      (w) => !_focusList.any(
+                        (f) => f.toLowerCase() == w.toLowerCase(),
+                      ),
+                    )
+                    .toList();
+                if (recs.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      '正在获取推荐关键词...',
+                      style: TextStyle(color: Colors.white38, fontSize: 12.5),
+                    ),
+                  );
+                }
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: recs
+                      .map(
+                        (kw) => ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          backgroundColor: Colors.white12,
+                          side: BorderSide.none,
+                          label: Text(
+                            '+ $kw',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          onPressed: () => _addFocusWords(kw),
+                        ),
+                      )
+                      .toList(),
+                );
+              }),
+
+              const SizedBox(height: 16),
+              // 3. 排除关键词
+              const Text(
+                '不含有关键词（排除词条）',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _excludeInput,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: _addExcludeWords,
+                      decoration: InputDecoration(
+                        hintText: '输入不想看到的词条（空格分隔）',
+                        hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                        filled: true,
+                        fillColor: Colors.white10,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonal(
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                    ),
+                    onPressed: () => _addExcludeWords(_excludeInput.text),
+                    child: const Text('排除'),
+                  ),
+                ],
+              ),
+              if (_excludeList.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: _excludeList
+                      .map(
+                        (ex) => InputChip(
+                          label: Text(
+                            '- $ex',
+                            style: const TextStyle(
+                              color: Color(0xFFFFB4AB),
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          backgroundColor: const Color(0x33FF5252),
+                          side: const BorderSide(color: Color(0x66FF5252)),
+                          deleteIconColor: const Color(0xFFFFB4AB),
+                          onDeleted: () {
+                            setState(() => _excludeList.remove(ex));
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white70,
+                        side: const BorderSide(color: Colors.white24),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        widget.controller.applyKeywordConfig(
+                          focus: const <String>[],
+                          exclude: _excludeList,
+                        );
+                      },
+                      child: const Text('恢复默认推荐'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF6699),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        if (_focusInput.text.trim().isNotEmpty) {
+                          _addFocusWords(_focusInput.text);
+                        }
+                        if (_excludeInput.text.trim().isNotEmpty) {
+                          _addExcludeWords(_excludeInput.text);
+                        }
+                        Navigator.of(context).pop();
+                        widget.controller.applyKeywordConfig(
+                          focus: List<String>.from(_focusList),
+                          exclude: List<String>.from(_excludeList),
+                        );
+                      },
+                      child: const Text('应用并开始刷'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (LiquidGlass.isEnabled) {
+      return LiquidGlassContainer(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        darkSurface: true,
+        blur: 14,
+        child: body,
+      );
+    }
+    return body;
   }
 }
