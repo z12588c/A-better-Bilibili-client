@@ -11,6 +11,10 @@ class SearchResultController extends GetxController {
 
   final RxInt filterVersion = 0.obs;
 
+  /// 实时反馈 AI 语义过滤调用状态（如「AI 筛选中...」「AI 已精排 6/20 · deepseek-chat」「AI 过滤失败: ...」）
+  final RxString aiStatusText = ''.obs;
+  final RxBool aiStatusError = false.obs;
+
   RxList<int> count = List.filled(SearchType.actives.length, -1).obs;
 
   RxInt toTopIndex = (-1).obs;
@@ -28,6 +32,8 @@ class SearchResultController extends GetxController {
     if (!next.hasPositiveKeywords) return;
     keywordFilter.value = next;
     keyword = next.toDisplayExpression();
+    aiStatusText.value = '';
+    aiStatusError.value = false;
     count.fillRange(0, count.length, -1);
     filterVersion.value++;
   }
@@ -37,6 +43,8 @@ class SearchResultController extends GetxController {
     toTopIndex.close();
     filterVersion.close();
     keywordFilter.close();
+    aiStatusText.close();
+    aiStatusError.close();
     super.onClose();
   }
 }
