@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>A-better-Bilibili-client — 原生体验，本该如此</title>
-  <meta name="description" content="基于 PiliPlus 深度定制的全平台第三方 BiliBili 客户端：手机与平板全端自适应、刷视频 Story Feed、液态玻璃、果冻模式、双语字幕、国内镜像高速下载与反馈通道。" />
+  <meta name="description" content="基于 PiliPlus 深度定制的全平台第三方 BiliBili 客户端：手机与平板全端自适应、刷视频 Story Feed、AI 智能详细搜索（主副双模型+免费联网）、液态玻璃、果冻模式、双语字幕、国内镜像高速下载与反馈通道。" />
   <link rel="stylesheet" href="./styles.css?v=20261231" />
 </head>
 <body>
@@ -111,9 +111,9 @@
           <p>彻底告别信息流推广、开屏弹窗与冗余角标干扰，内置 SponsorBlock 自动跳过恰饭片段。</p>
         </article>
         <article class="bento-card stagger-item" style="--i:2">
-          <span class="bento-metric" style="color: var(--violet);">高能</span>
-          <h3>实时进度波形 &amp; 双语字幕</h3>
-          <p>精彩高潮曲线一目了然，弹幕丝滑渲染；支持双语 CC 字幕本地合并及自定义接口实时翻译。</p>
+          <span class="bento-metric" style="color: var(--violet);">AI</span>
+          <h3>AI 智能搜索 &amp; 双语字幕</h3>
+          <p>自然语言拆解搜索条件、限定 UP 主与排除转载切片，支持免费联网核实、主副双模型分工与双语字幕翻译。</p>
         </article>
         <article class="bento-card stagger-item" style="--i:3">
           <span class="bento-metric" style="color: #fb7185;">2×</span>
@@ -220,7 +220,7 @@
       </div>
       <div class="faq-search-wrap">
         <svg class="faq-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input class="faq-search" id="faqSearch" type="search" placeholder="搜索关键词：签名冲突、黑屏、风控、卡顿、清屏、双语字幕、直播推荐、WebDAV..." />
+        <input class="faq-search" id="faqSearch" type="search" placeholder="搜索关键词：AI 搜索、双模型、联网、签名冲突、黑屏、风控、卡顿、双语字幕、WebDAV..." />
       </div>
       <div class="faq-grid" id="faqContainer">
         <details class="faq-item" open>
@@ -253,6 +253,14 @@
             <li><strong>老设备开启特效后掉帧发热</strong>：在「外观设置」中先关闭液态玻璃，仍卡顿再关闭果冻模式；刷视频背景切为纯黑更省电。</li>
             <li><strong>视频没有双语字幕</strong>：原视频需自带至少一条 CC 字幕轨才可触发合并或翻译。</li>
             <li><strong>自定义 OpenAI 翻译报错</strong>：检查 Base URL 是否含 <span class="code-inline">/v1</span>、API Key 权限余额及模型名是否准确。</li>
+          </ul>
+        </details>
+        <details class="faq-item" open>
+          <summary>AI 智能详细搜索与主副双模型</summary>
+          <ul class="faq-list">
+            <li><strong>主副双模型如何分工省额度</strong>：在搜索「详细设置 → 配置 AI」中可分别指定<strong>主模型</strong>（仅做首次自然语言意图理解）与<strong>副模型</strong>（全程负责后续联网结果整理与逐页语义筛查精排）。例如 Gemini 免费层级推荐主模型填 <span class="code-inline">gemini-4-hydrogen</span>、副模型填 <span class="code-inline">gemini-3.1-flash-lite</span>。</li>
+            <li><strong>免费联网搜索与 UP 主精准过滤</strong>：弹窗内置免 Key 实时「联网搜索」开关（B 站联想词 + 中文网页摘要），并支持直接说「某某的测评，不要转载/切片」或内联语法 <span class="code-inline">up:名称</span>、<span class="code-inline">-排除词</span>，自动限定 UP 主本人并过滤搬运切片。</li>
+            <li><strong>如何确认 AI 已实际调用</strong>：解析完成后会明确显示所用主/副模型、耗时、联网次数或具体报错原因；搜索结果栏会实时显示 <span class="code-inline">AI 已过滤 X/Y（副模型名）</span>。</li>
           </ul>
         </details>
       </div>
@@ -295,7 +303,7 @@
               </div>
               <div>
                 <label class="fb-label" for="fbVersion">3. 客户端版本</label>
-                <input class="fb-input" id="fbVersion" type="text" placeholder="例如：offical-v1.1.5" />
+                <input class="fb-input" id="fbVersion" type="text" placeholder="例如：offical-v1.1.8" />
               </div>
             </div>
 
