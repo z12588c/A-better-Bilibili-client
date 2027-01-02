@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/utils/search_keyword_filter.dart';
 import 'package:PiliPlus/utils/search_web_tool.dart';
+import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/subtitle_translator.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -285,7 +286,33 @@ abstract final class SearchAiHelper {
       return (ok: false, message: '连接失败：${_describeError(e)}');
     }
   }
-
+  /// 从本地搜索历史提取最近 6 个干净兴趣词，用于开放式泛需求参考。
+  static List<String> _readRecentHistoryTopics() {
+     try {
+      final raw = GStorage.historyWord.get('cacheList');
+      if (raw is! List) return const <String>[];
+      const stopWords = <String>{'推荐', '好玩', '好看', '有趣', '视频', '搞笑', '宝藏'};
+      final seen = <String>{};
+      final out = <String>[];
+      for (final item in raw) {
+        final s = item?.toString().trim() ?? '';
+        if (s.isEmpty) continue;
+        final parsed = SearchKeywordFilter.fromRawQuery(s);
+        for (final w in parsed.allKeywords) {
+          final clean = w.trim();
+          if (clean.length < 2 || clean.length > 14) continue;
+          if (stopWords.contains(clean)) continue;
+          if (seen.add(clean.toLowerCase())) {
+            out.add(clean);
+            if (out.length >= 6) return out;
+          }
+        }
+      }
+      return out;
+    } catch (_) {
+      return const <String>[];
+     }
+  }
   /// 将用户的自然语言需求解析为结构化搜索条件。
   static Future<AiParsedSearchResult> parseNaturalQuery(
     String rawInput, {
@@ -306,20 +333,24 @@ abstract final class SearchAiHelper {
       var webSearchCount = 0;
       try {
         final useWeb = SearchWebTool.enabled;
+         final recentTopics = _readRecentHistoryTopics();
+        final historyHint = recentTopics.isNotEmpty
+            ? '\n【用户近期搜索兴趣参考（仅在用户未指定具体主题的开放式泛需求时作为灵感参考；若用户已明确说出主题/UP主，请完全忽略）】：${recentTopics.join("、")}'
+            : '';
         final systemPrompt =
-            '你是 B 站视频高级搜索意图解析助手。把用户的自然语言搜索需求拆解为精准的 B 站搜索条件，最终严格只输出 JSON（不要 Markdown 代码块或多余文字）：\n'
-            '{"all":["核心必含短词"],"any":["细分方向或近义词"],"exclude":["排除词"],"authors":["若指定了某UP主本人则填UP主名"],"excludeReposts":false,"summary":"一句话说明你理解的搜索意图"}\n'
+            '你是 B 站视频高级搜索意图解析助手。把用户的自然语言需求转化为真正能在 B 站搜到高质量目标视频的检索条件，最终严格只输出 JSON（不要 Markdown 代码块或多余文字）：\n'
+            '{"all":["核心必含实体词"],"any":["具体内容风格或细分方向"],"exclude":["排除词"],"authors":["若指定了某UP主本人则填UP主名"],"excludeReposts":false,"summary":"一句话说明你理解的搜索意图"}\n'
             '规则：\n'
-            '1. all 放最核心的主题词（1~3个简短词，不要保留“的/视频/相关”等助词，例如“某UP主的测评视频”应拆为 all:["某UP主","测评"]，而不是整句）；\n'
-            '2. 如果用户说“某某的测评/某某本人的视频”或“不要转载/只要本人”，把该 UP 主名称填入 authors（例如 ["某UP主"]），并把 excludeReposts 设为 true；\n'
-            '3. 如果用户说不要转载/搬运/切片/录播，设 excludeReposts: true，并在 exclude 中补充 ["转载","搬运","切片","录播"]；\n'
-            '4. any 放“或者/任一”条件及同义词（0~4个短词）；无则 []；\n'
-            '5. 无排除词时 exclude 为 []，无指定 UP 主时 authors 为 []。'
+            '1. 严禁把口语动作词或空泛形容词放进 all（例如“帮我/推荐/安利/求/找/想看/视频/合集/好玩/好看/有意思”）。特别注意：在 B 站搜“好玩 推荐”会搜出满屏手游下载盘点，而非有趣的视频！\n'
+            '2. 明确主题需求（指定了作品/事件/品类/UP主）：all 放 1~3 个核心实体词（如“某UP主的测评”→all:["某UP主","测评"]），any 放 0~4 个具体细分方向；此时忽略用户历史记录。\n'
+            '3. 开放式泛需求（如“推荐好玩的视频”“有什么好看的”“随便看点有趣的”且未指明具体主题）：all 留空 []（或仅选 1 个最契合娱乐向的用户兴趣主题），any 填 3~4 个 B 站真实高热内容词（如“整活”“爆笑”“高能”“脑洞”“沙雕”“名场面”或结合用户兴趣的“二创/整活”）；若用户说“好玩的视频”而非“好玩的游戏”，在 exclude 中排除 ["手游","游戏推荐"] 以防混入手游盘点。\n'
+            '4. 若指定某 UP 主本人或说“不要转载/只要本人”，把该 UP 主名填入 authors 并设 excludeReposts: true；若说不要转载/搬运/切片/录播，设 excludeReposts: true 并在 exclude 中补充 ["转载","搬运","切片","录播"]。\n'
+            '5. any 中每个词都会被客户端分别发起检索并合并，请确保每个词简短、具体、不重复；无排除词时 exclude 为 []，无指定 UP 主时 authors 为 []。'
             '${useWeb ? '\n6. 如遇到你不确定的新角色、新活动、新梗、新产品或 UP 主别名/全称，请先调用 web_search 工具联网核实后再输出最终 JSON。' : ''}';
 
         final messages = <Map<String, dynamic>>[
           {'role': 'system', 'content': systemPrompt},
-          {'role': 'user', 'content': trimmed},
+          {'role': 'user', 'content': '$trimmed$historyHint'},
         ];
 
         Future<Map<String, dynamic>?> postMessages({bool withTools = false}) async {
@@ -547,8 +578,8 @@ abstract final class SearchAiHelper {
     // 4. 清理口语前缀/后缀
     text = text
         .replaceAll(
-          RegExp(r'^(?:帮我|请帮我|我想|想|我要|给我)?(?:找一下|找|搜一下|搜|搜索|看看|看)'),
-          '',
+           RegExp(r'^(?:帮我|请帮我|我想|想|我要|给我)?(?:推荐一下|推荐|安利一下|安利|有没有|有什么|找一下|找|搜一下|搜|搜索|看看|看)'),
+      '',
         )
         .replaceAll(RegExp(r'(?:的视频|相关视频|视频|教程视频|的内容)$'), '')
         .replaceAll('｜', '|')
@@ -681,8 +712,8 @@ abstract final class SearchAiHelper {
             {
               'role': 'system',
               'content':
-                  '你是 B 站搜索结果语义精排助手。根据用户需求，仔细检查每条候选的「UP主、标题、标签、简介」，选出真正符合意图且不触犯排除条件（含排除转载/搬运/切片/非本人投稿）的条目索引，按相关性从高到低排序。严格只输出 JSON 整数数组，例如 [3, 0, 5]。不要输出任何解释或 Markdown。若都不符合则输出 []。',
-            },
+                   '你是 B 站搜索结果语义精排助手。优先对照「用户自然语言需求」的真实意图（不要机械死抠字面词），逐条检查候选的「UP主、标题、标签、简介」：剔除文不对题、擦边/低质水视频、品类错位（例如用户想看有趣/好玩的视频却混入手游下载盘点）及触犯排除条件（含排除转载/搬运/切片/非本人投稿）的条目，将真正高质量且契合意图的索引按相关性从高到低排序。严格只输出 JSON 整数数组，例如 [3, 0, 5]。不要输出任何解释或 Markdown。若都不符合则输出 []。',
+              },
             {
               'role': 'user',
               'content': '$intentDesc\n候选列表：\n$listBuf',
