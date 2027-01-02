@@ -1,5 +1,6 @@
 import 'package:PiliPlus/utils/search_ai_helper.dart';
 import 'package:PiliPlus/utils/search_keyword_filter.dart';
+import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,6 +42,8 @@ class _SearchKeywordFilterDialogState
   bool _isParsing = false;
   bool _lastParseFailed = false;
   String? _aiSummary;
+  late final String _sampleTopic;
+  late final String? _sampleAuthor;
 
   @override
   void initState() {
@@ -64,6 +67,61 @@ class _SearchKeywordFilterDialogState
     _useAiFilter =
         widget.initialFilter.useAiFilter && SearchAiHelper.isConfigured;
     _aiSummary = widget.initialFilter.aiSummary;
+    _sampleTopic = _resolveUserSampleTopic();
+    _sampleAuthor = _resolveUserSampleAuthor();
+  }
+
+  /// 从当前用户自己的本地搜索历史提取一个干净示例词（不写死任何特定关键词）。
+  String _resolveUserSampleTopic() {
+    if (widget.initialFilter.allKeywords.isNotEmpty) {
+      final first = widget.initialFilter.allKeywords.first.trim();
+      if (first.isNotEmpty && first.length <= 12) return first;
+    }
+    try {
+      final raw = GStorage.historyWord.get('cacheList');
+      if (raw is List) {
+        for (final item in raw) {
+          final text = item?.toString().trim() ?? '';
+          if (text.isEmpty) continue;
+          final parsed = SearchKeywordFilter.fromRawQuery(text);
+          if (parsed.allKeywords.isNotEmpty) {
+            final word = parsed.allKeywords.first.trim();
+            if (word.length >= 2 &&
+                word.length <= 12 &&
+                !word.toLowerCase().startsWith('bv') &&
+                !word.toLowerCase().startsWith('av')) {
+              return word;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  /// 从当前用户自己的本地历史或登录信息提取 UP 主示例（无数据时回退通用提示）。
+  String? _resolveUserSampleAuthor() {
+    if (widget.initialFilter.onlyAuthors.isNotEmpty) {
+      return widget.initialFilter.onlyAuthors.first;
+    }
+    try {
+      final raw = GStorage.historyWord.get('cacheList');
+      if (raw is List) {
+        for (final item in raw) {
+          final text = item?.toString().trim() ?? '';
+          if (text.isEmpty) continue;
+          final parsed = SearchKeywordFilter.fromRawQuery(text);
+          if (parsed.onlyAuthors.isNotEmpty) {
+            return parsed.onlyAuthors.first;
+          }
+        }
+      }
+      final uname = GStorage.userInfo.get('userInfoCache')?.uname?.trim();
+      if (uname != null && uname.isNotEmpty && uname.length <= 14) {
+        return uname;
+      }
+    } catch (_) {}
+    return null;
   }
 
   @override
@@ -291,7 +349,9 @@ class _SearchKeywordFilterDialogState
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _parseIntent(),
                       decoration: inputDecoration(
-                        '描述需求，如：血狼破军的测评视频，不要转载和切片',
+                        _sampleTopic.isNotEmpty
+                            ? '描述需求，如：$_sampleTopic 测评或攻略，不要转载和切片'
+                            : '描述需求，如：某UP主的测评或攻略，不要转载和切片',
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -428,7 +488,11 @@ class _SearchKeywordFilterDialogState
               TextField(
                 controller: _authorCtr,
                 textInputAction: TextInputAction.next,
-                decoration: inputDecoration('如：血狼破军（过滤他人搬运/切片/二创）'),
+                decoration: inputDecoration(
+                  _sampleAuthor != null
+                      ? '如：$_sampleAuthor（只看本人投稿，过滤搬运/切片）'
+                      : '输入 UP 主名称（只看本人投稿，过滤搬运/切片）',
+                ),
               ),
               const SizedBox(height: 10),
               Text(
