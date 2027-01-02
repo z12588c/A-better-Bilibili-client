@@ -182,6 +182,9 @@ class SSearchController extends GetxController
       excludeKeywords: SearchKeywordFilter(
         excludeKeywords: parsed.excludeKeywords,
       ).mergeWith(SearchKeywordFilter(excludeKeywords: saved.excludeKeywords)).excludeKeywords,
+      naturalIntent: saved.naturalIntent,
+      aiSummary: saved.aiSummary,
+      useAiFilter: saved.useAiFilter,
     );
   }
 
