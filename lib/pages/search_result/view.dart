@@ -206,6 +206,35 @@ class _SearchResultPageState extends State<SearchResultPage>
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
                 child: Row(
                   children: [
+                     if (f.useAiFilter) ...[
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 14,
+                          color: theme.colorScheme.primary,
+                        ),
+                        backgroundColor: theme.colorScheme.primaryContainer
+                            .withValues(alpha: 0.45),
+                        label: Text(
+                          'AI 语义过滤',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                        onPressed: () async {
+                          final next = await showSearchKeywordFilterDialog(
+                            context,
+                            initialFilter: f,
+                          );
+                          if (next != null && next.hasPositiveKeywords) {
+                            _searchResultController.updateKeywordFilter(next);
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     if (f.allKeywords.isNotEmpty) ...[
                       InputChip(
                         visualDensity: VisualDensity.compact,
