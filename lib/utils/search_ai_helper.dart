@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:PiliPlus/utils/search_keyword_filter.dart';
+import 'package:PiliPlus/utils/search_web_tool.dart';
 import 'package:PiliPlus/utils/subtitle_translator.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -302,45 +303,116 @@ abstract final class SearchAiHelper {
     String? aiError;
     if (isConfigured) {
       final sw = Stopwatch()..start();
+      var webSearchCount = 0;
       try {
-        final res = await _dio.post<dynamic>(
-          _buildChatEndpoint(),
-          options: Options(
-            headers: {
-              'Authorization': 'Bearer ${SubtitleTranslator.apiKey.trim()}',
-              'Content-Type': 'application/json',
-            },
-          ),
-          data: {
-            'model': modelLabel,
-            'temperature': 0.1,
-            'messages': [
-              {
-                'role': 'system',
-                'content':
-                    '你是 B 站视频高级搜索意图解析助手。把用户的自然语言搜索需求拆解为精准的 B 站搜索条件，并严格只输出 JSON（不要 Markdown 代码块或多余文字）：\n'
-                    '{"all":["核心必含短词"],"any":["细分方向或近义词"],"exclude":["排除词"],"authors":["若指定了某UP主本人则填UP主名"],"excludeReposts":false,"summary":"一句话说明你理解的搜索意图"}\n'
-                    '规则：\n'
-                    '1. all 放最核心的主题词（1~3个简短词，不要保留“的/视频/相关”等助词，例如“某UP主的测评视频”应拆为 all:["某UP主","测评"]，而不是整句）；\n'
-                    '2. 如果用户说“某某的测评/某某本人的视频”或“不要转载/只要本人”，把该 UP 主名称填入 authors（例如 ["某UP主"]），并把 excludeReposts 设为 true；\n'
-                    '3. 如果用户说不要转载/搬运/切片/录播，设 excludeReposts: true，并在 exclude 中补充 ["转载","搬运","切片","录播"]；\n'
-                    '4. any 放“或者/任一”条件及同义词（0~4个短词）；无则 []；\n'
-                    '5. 无排除词时 exclude 为 []，无指定 UP 主时 authors 为 []。',
-              },
-              {
-                'role': 'user',
-                'content': trimmed,
-              },
-            ],
-          },
-        );
-        sw.stop();
+        final useWeb = SearchWebTool.enabled;
+        final systemPrompt =
+            '你是 B 站视频高级搜索意图解析助手。把用户的自然语言搜索需求拆解为精准的 B 站搜索条件，最终严格只输出 JSON（不要 Markdown 代码块或多余文字）：\n'
+            '{"all":["核心必含短词"],"any":["细分方向或近义词"],"exclude":["排除词"],"authors":["若指定了某UP主本人则填UP主名"],"excludeReposts":false,"summary":"一句话说明你理解的搜索意图"}\n'
+            '规则：\n'
+            '1. all 放最核心的主题词（1~3个简短词，不要保留“的/视频/相关”等助词，例如“某UP主的测评视频”应拆为 all:["某UP主","测评"]，而不是整句）；\n'
+            '2. 如果用户说“某某的测评/某某本人的视频”或“不要转载/只要本人”，把该 UP 主名称填入 authors（例如 ["某UP主"]），并把 excludeReposts 设为 true；\n'
+            '3. 如果用户说不要转载/搬运/切片/录播，设 excludeReposts: true，并在 exclude 中补充 ["转载","搬运","切片","录播"]；\n'
+            '4. any 放“或者/任一”条件及同义词（0~4个短词）；无则 []；\n'
+            '5. 无排除词时 exclude 为 []，无指定 UP 主时 authors 为 []。'
+            '${useWeb ? '\n6. 如遇到你不确定的新角色、新活动、新梗、新产品或 UP 主别名/全称，请先调用 web_search 工具联网核实后再输出最终 JSON。' : ''}';
 
-        final data =
-            res.data is String ? jsonDecode(res.data as String) : res.data;
-        final content =
-            (data?['choices']?[0]?['message']?['content'] as String?)?.trim() ??
-            '';
+        final messages = <Map<String, dynamic>>[
+          {'role': 'system', 'content': systemPrompt},
+          {'role': 'user', 'content': trimmed},
+        ];
+
+        Future<Map<String, dynamic>?> postMessages({bool withTools = false}) async {
+          final res = await _dio.post<dynamic>(
+            _buildChatEndpoint(),
+            options: Options(
+              headers: {
+                'Authorization': 'Bearer ${SubtitleTranslator.apiKey.trim()}',
+                'Content-Type': 'application/json',
+              },
+            ),
+            data: <String, dynamic>{
+              'model': modelLabel,
+              'temperature': 0.1,
+              'messages': messages,
+              if (withTools) ...{
+                'tools': SearchWebTool.openAiTools,
+                'tool_choice': 'auto',
+              },
+            },
+          );
+          final data =
+              res.data is String ? jsonDecode(res.data as String) : res.data;
+          return data is Map<String, dynamic> ? data : null;
+        }
+
+        String content = '';
+        if (useWeb) {
+          var toolFallback = false;
+          for (var round = 0; round < 2; round++) {
+            Map<String, dynamic>? data;
+            try {
+              data = await postMessages(withTools: round == 0);
+            } on DioException catch (e) {
+              final code = e.response?.statusCode;
+              if (round == 0 && (code == 400 || code == 422)) {
+                toolFallback = true;
+                break;
+              }
+              rethrow;
+            }
+            final msg = data?['choices']?[0]?['message'];
+            final toolCalls = msg is Map ? msg['tool_calls'] : null;
+            if (toolCalls is List && toolCalls.isNotEmpty) {
+              messages.add(Map<String, dynamic>.from(msg as Map));
+              for (final rawCall in toolCalls.take(2)) {
+                if (rawCall is! Map) continue;
+                final callId = rawCall['id']?.toString() ?? 'call_$webSearchCount';
+                final fn = rawCall['function'];
+                String q = trimmed;
+                if (fn is Map) {
+                  try {
+                    final rawArgs = fn['arguments'];
+                    final args = rawArgs is String ? jsonDecode(rawArgs) : rawArgs;
+                    if (args is Map &&
+                        args['query'] != null &&
+                        args['query'].toString().trim().isNotEmpty) {
+                      q = args['query'].toString().trim();
+                    }
+                  } catch (_) {}
+                }
+                final searchResult = await SearchWebTool.search(q);
+                webSearchCount++;
+                messages.add({
+                  'role': 'tool',
+                  'tool_call_id': callId,
+                  'content': searchResult,
+                });
+              }
+              continue;
+            }
+            content = (msg is Map ? msg['content']?.toString() : null)?.trim() ?? '';
+            break;
+          }
+          if (toolFallback) {
+            final searchResult = await SearchWebTool.search(trimmed);
+            webSearchCount++;
+            messages[1] = {
+              'role': 'user',
+              'content': '$trimmed\n\n【实时联网参考信息】\n$searchResult',
+            };
+            final data = await postMessages(withTools: false);
+            content = (data?['choices']?[0]?['message']?['content'] as String?)
+                    ?.trim() ??
+                '';
+          }
+        } else {
+          final data = await postMessages(withTools: false);
+          content = (data?['choices']?[0]?['message']?['content'] as String?)
+                  ?.trim() ??
+              '';
+        }
+        sw.stop();
         final jsonMap = _extractJsonMap(content);
         if (jsonMap != null) {
           List<String> readList(dynamic v) {
@@ -368,9 +440,10 @@ abstract final class SearchAiHelper {
               exclude.isNotEmpty ||
               authors.isNotEmpty) {
             final sec = (sw.elapsedMilliseconds / 1000).toStringAsFixed(1);
+            final webTag = webSearchCount > 0 ? ' · 已联网 $webSearchCount 次' : '';
             final summary = rawSummary.isNotEmpty
-                ? '✓ AI 已解析（$modelLabel · ${sec}s）：$rawSummary'
-                : '✓ AI 已解析（$modelLabel · ${sec}s）：${_formatBrief(all, any, exclude, authors, excludeReposts)}';
+                ? '✓ AI 已解析（$modelLabel$webTag · ${sec}s）：$rawSummary'
+                : '✓ AI 已解析（$modelLabel$webTag · ${sec}s）：${_formatBrief(all, any, exclude, authors, excludeReposts)}';
             return AiParsedSearchResult(
               filter: SearchKeywordFilter(
                 allKeywords: all,
