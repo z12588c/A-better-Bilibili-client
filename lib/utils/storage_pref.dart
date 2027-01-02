@@ -296,15 +296,15 @@ abstract final class Pref {
       _isDesktopPlatform ? RcmdSource.desktop : RcmdSource.app;
 
   static bool get appRcmd =>
-      _setting.get(SettingBoxKey.appRcmd, defaultValue: !_isDesktopPlatform);
+      _setting.get(SettingBoxKey.appRcmd, defaultValue: true);
 
   static bool get enableRcmdLive =>
-      _setting.get(SettingBoxKey.enableRcmdLive, defaultValue: true);
+      _setting.get(SettingBoxKey.enableRcmdLive, defaultValue: false);
 
   static int get rcmdLiveDensity =>
       _setting.get(SettingBoxKey.rcmdLiveDensity, defaultValue: 10);
 
-  /// 首页推荐来源。新键优先；若从未配置过，则按平台自动贴合原版 B 站默认来源。
+  /// 首页推荐来源。新键优先，旧版本只存了 [appRcmd] 布尔值，按原语义映射。
   static RcmdSource get rcmdSource {
     final index = _setting.get(
       SettingBoxKey.rcmdSource,
@@ -313,11 +313,7 @@ abstract final class Pref {
     if (index >= 0 && index < RcmdSource.values.length) {
       return RcmdSource.values[index];
     }
-    final legacyAppRcmd = _setting.get(SettingBoxKey.appRcmd);
-    if (legacyAppRcmd is bool) {
-      return legacyAppRcmd ? RcmdSource.app : RcmdSource.web;
-    }
-    return defaultRcmdSource;
+    return appRcmd ? RcmdSource.app : RcmdSource.web;
   }
 
   static String get systemProxyHost =>
@@ -490,7 +486,7 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.mergeDanmaku, defaultValue: false);
 
   static bool get showHotRcmd =>
-      _setting.get(SettingBoxKey.showHotRcmd, defaultValue: true);
+      _setting.get(SettingBoxKey.showHotRcmd, defaultValue: false);
 
   static String get audioNormalization =>
       _setting.get(SettingBoxKey.audioNormalization, defaultValue: '0');
@@ -684,7 +680,7 @@ abstract final class Pref {
 
   static bool get applyFilterToRelatedVideos => _setting.get(
     SettingBoxKey.applyFilterToRelatedVideos,
-    defaultValue: false,
+    defaultValue: true,
   );
 
   static bool get enableBackgroundPlay =>
