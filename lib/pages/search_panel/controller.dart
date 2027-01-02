@@ -10,6 +10,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/search_result/controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/search_ai_helper.dart';
 import 'package:PiliPlus/utils/search_keyword_filter.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -92,17 +93,10 @@ class SearchPanelController<R extends SearchNumData<T>, T>
     final list = response.list;
     if (list == null || list.isEmpty) return list;
     final filter = activeKeywordFilter;
-    if (!filter.hasAdvancedRules && filter.allKeywords.length <= 1) {
+     if (!filter.hasAdvancedRules) {
       return list;
     }
-    return list
-        .where(
-          (item) => filter.matchesItem(
-            item,
-            enforceAll: filter.allKeywords.length > 1,
-          ),
-        )
-        .toList();
+    return filter.filterList(list);
   }
 
   @override
@@ -141,16 +135,45 @@ class SearchPanelController<R extends SearchNumData<T>, T>
         onSuccess: _onSuccess,
       );
 
-  @override
+   Future<LoadingState<R>> _applyAiFilterIfNeeded(
+    LoadingState<R> result,
+    SearchKeywordFilter filter,
+  ) async {
+    if (!filter.useAiFilter || !SearchAiHelper.isConfigured) {
+      return result;
+    }
+    if (result case Success<R>(:final response)) {
+      final rawList = response.list;
+      if (rawList != null && rawList.length > 1) {
+        final preFiltered = filter.filterList(rawList);
+        if (preFiltered.length > 1) {
+          response.list = await SearchAiHelper.filterAndRankItems(
+            preFiltered,
+            filter,
+          );
+        }
+      }
+    }
+    return result;
+  }
+
+    @override
   Future<LoadingState<R>> customGetData() async {
-    final queries = activeKeywordFilter.toApiQueries();
+     final filter = activeKeywordFilter;
+      final queries = filter.toApiQueries();
     if (queries.isEmpty) {
-      return _querySingleKeyword(keyword);
+       return _applyAiFilterIfNeeded(
+        await _querySingleKeyword(keyword),
+        filter,
+      );
     }
     if (queries.length == 1) {
-      return _querySingleKeyword(queries.first);
+       return _applyAiFilterIfNeeded(
+        await _querySingleKeyword(queries.first),
+        filter,
+      );
     }
-    // 当仅填写「含有某个关键词」（OR）多个词条时，并发拉取并交叉去重合并结果
+     // 当存在多个「含有某个关键词」（OR）组合查询时，并发拉取并交叉去重合并结果
     final responses = await Future.wait(queries.map(_querySingleKeyword));
     R? base;
     final lists = <List<T>>[];
@@ -191,7 +214,7 @@ class SearchPanelController<R extends SearchNumData<T>, T>
     base
       ..list = merged
       ..numResults = totalNum;
-    return Success<R>(base);
+    return _applyAiFilterIfNeeded(Success<R>(base), filter);
   }
 
   void _onSuccess(String gaiaVtoken) {
