@@ -288,16 +288,23 @@ abstract final class Pref {
   static String get banWordForZone =>
       _setting.get(SettingBoxKey.banWordForZone, defaultValue: '');
 
+  static bool get _isDesktopPlatform =>
+      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+  /// 贴合原版 B 站的默认推荐来源：桌面端走 PC 首页接口，移动/平板端走 App 首页接口。
+  static RcmdSource get defaultRcmdSource =>
+      _isDesktopPlatform ? RcmdSource.desktop : RcmdSource.app;
+
   static bool get appRcmd =>
-      _setting.get(SettingBoxKey.appRcmd, defaultValue: true);
+      _setting.get(SettingBoxKey.appRcmd, defaultValue: !_isDesktopPlatform);
 
   static bool get enableRcmdLive =>
-      _setting.get(SettingBoxKey.enableRcmdLive, defaultValue: false);
+      _setting.get(SettingBoxKey.enableRcmdLive, defaultValue: true);
 
   static int get rcmdLiveDensity =>
       _setting.get(SettingBoxKey.rcmdLiveDensity, defaultValue: 10);
 
-  /// 首页推荐来源。新键优先，旧版本只存了 [appRcmd] 布尔值，按原语义映射。
+  /// 首页推荐来源。新键优先；若从未配置过，则按平台自动贴合原版 B 站默认来源。
   static RcmdSource get rcmdSource {
     final index = _setting.get(
       SettingBoxKey.rcmdSource,
@@ -306,7 +313,11 @@ abstract final class Pref {
     if (index >= 0 && index < RcmdSource.values.length) {
       return RcmdSource.values[index];
     }
-    return appRcmd ? RcmdSource.app : RcmdSource.web;
+    final legacyAppRcmd = _setting.get(SettingBoxKey.appRcmd);
+    if (legacyAppRcmd is bool) {
+      return legacyAppRcmd ? RcmdSource.app : RcmdSource.web;
+    }
+    return defaultRcmdSource;
   }
 
   static String get systemProxyHost =>
@@ -479,7 +490,7 @@ abstract final class Pref {
       _setting.get(SettingBoxKey.mergeDanmaku, defaultValue: false);
 
   static bool get showHotRcmd =>
-      _setting.get(SettingBoxKey.showHotRcmd, defaultValue: false);
+      _setting.get(SettingBoxKey.showHotRcmd, defaultValue: true);
 
   static String get audioNormalization =>
       _setting.get(SettingBoxKey.audioNormalization, defaultValue: '0');
@@ -673,7 +684,7 @@ abstract final class Pref {
 
   static bool get applyFilterToRelatedVideos => _setting.get(
     SettingBoxKey.applyFilterToRelatedVideos,
-    defaultValue: true,
+    defaultValue: false,
   );
 
   static bool get enableBackgroundPlay =>
