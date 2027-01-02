@@ -1,6 +1,7 @@
 import 'package:PiliPlus/models/home/rcmd/result.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
+import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 
 /// 竖屏刷视频（Story Feed）单条视频数据模型，完全独立于原推荐页模型。
@@ -98,6 +99,40 @@ class StoryFeedItem {
       replyCount: item.stat.danmu ?? 0,
       rcmdReason: item.rcmdReason,
       isFollowed: item.isFollowed,
+    );
+  }
+
+  static StoryFeedItem? fromSearchVideo(
+    SearchVideoItemModel item, {
+    String? matchedKeyword,
+  }) {
+    if (item.isLive == true || item.isPugv == true) return null;
+    final aid = item.aid ?? item.id;
+    final bvid = item.bvid ?? (aid != null ? IdUtils.av2bv(aid) : null);
+    if (aid == null || bvid == null || bvid.isEmpty) return null;
+    var coverUrl = item.cover;
+    if (coverUrl != null && coverUrl.startsWith('//')) {
+      coverUrl = 'https:$coverUrl';
+    }
+    var faceUrl = item.owner.face;
+    if (faceUrl != null && faceUrl.startsWith('//')) {
+      faceUrl = 'https:$faceUrl';
+    }
+    return StoryFeedItem(
+      aid: aid,
+      bvid: bvid,
+      title: item.title,
+      cover: coverUrl,
+      duration: item.duration,
+      ownerMid: item.owner.mid,
+      ownerName: item.owner.name ?? '',
+      ownerFace: faceUrl,
+      viewCount: item.stat.view ?? 0,
+      likeCount: item.stat.like ?? 0,
+      replyCount: item.stat.danmu ?? 0,
+      rcmdReason: matchedKeyword != null && matchedKeyword.isNotEmpty
+          ? '关键词 · $matchedKeyword'
+          : null,
     );
   }
 }
