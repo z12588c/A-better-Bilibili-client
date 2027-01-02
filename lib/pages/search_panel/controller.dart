@@ -154,7 +154,7 @@ class SearchPanelController<R extends SearchNumData<T>, T>
         if (preFiltered.length > 1) {
           searchResultController?.aiStatusError.value = false;
           searchResultController?.aiStatusText.value =
-              'AI 筛选中 (${SearchAiHelper.modelLabel})...';
+              'AI 筛选中 (${SearchAiHelper.effectiveFilterModelLabel})...';
           final aiRes = await SearchAiHelper.filterAndRankItems(
             preFiltered,
             filter,
