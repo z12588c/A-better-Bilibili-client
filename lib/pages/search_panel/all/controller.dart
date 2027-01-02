@@ -20,9 +20,19 @@ class SearchAllController extends SearchVideoController with SearchVideoMixin {
     final res = response.response;
     if (isRefresh) {
       searchType_ = .video;
-      searchUser = res.searchUser;
-      searchMedia = res.searchMedia;
-      searchActivity = res.searchActivity;
+      final filter = activeKeywordFilter;
+      searchUser = res.searchUser
+          ?.where((u) => filter.matchesItem(u))
+          .toList();
+      if (searchUser?.isEmpty == true) searchUser = null;
+      searchMedia = res.searchMedia
+          ?.where((m) => filter.matchesItem(m))
+          .toList();
+      if (searchMedia?.isEmpty == true) searchMedia = null;
+      searchActivity = res.searchActivity
+          ?.where((a) => filter.matchesItem(a))
+          .toList();
+      if (searchActivity?.isEmpty == true) searchActivity = null;
       searchEsports = res.searchEsports;
     }
     return super.customHandleResponse(isRefresh, response);
