@@ -15,6 +15,12 @@ import 'package:material_ui/material_ui.dart' hide StatefulBuilder;
 
 List<SettingsModel> get recommendSettings => [
   NormalModel(
+    title: '应用官方 B 站默认推荐设置',
+    subtitle: '一键恢复贴合原版 B 站的推荐来源、首页直播推送、刷新保留与零门槛过滤',
+    leading: const Icon(Icons.restore_outlined),
+    onTap: _applyOfficialBilibiliRcmdPreset,
+  ),
+  NormalModel(
     title: '首页推荐来源',
     getSubtitle: () => Pref.rcmdSource.label,
     leading: const Icon(Icons.swap_horiz_outlined),
@@ -25,7 +31,7 @@ List<SettingsModel> get recommendSettings => [
     subtitle: '开启后首页推荐流按设定密度结合观看偏好推荐直播，关闭则过滤直播',
     leading: const Icon(Icons.live_tv_outlined),
     setKey: SettingBoxKey.enableRcmdLive,
-    defaultVal: false,
+    defaultVal: true,
     onChanged: (value) {
       VideoHttp.enableRcmdLive = value;
       RcmdLiveRecommender.resetSession();
@@ -130,7 +136,7 @@ List<SettingsModel> get recommendSettings => [
     subtitle: '其它（如热门视频、搜索等）均不受过滤器影响，无法豁免相关视频中的已关注UP',
     leading: const Icon(Icons.explore_outlined),
     setKey: SettingBoxKey.applyFilterToRelatedVideos,
-    defaultVal: true,
+    defaultVal: false,
     onChanged: (value) => RecommendFilter.applyFilterToRelatedVideos = value,
   ),
 ];
@@ -212,4 +218,55 @@ Future<void> _showRcmdLiveDensityDialog(
     }
     SmartDialog.showToast('已设为每 $res 个视频推荐 1 个直播');
   }
+}
+
+Future<void> _applyOfficialBilibiliRcmdPreset(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  final source = Pref.defaultRcmdSource;
+  await GStorage.setting.putAll(<String, dynamic>{
+    SettingBoxKey.rcmdSource: source.index,
+    SettingBoxKey.appRcmd: source == RcmdSource.app,
+    SettingBoxKey.enableRcmdLive: true,
+    SettingBoxKey.rcmdLiveDensity: 10,
+    SettingBoxKey.enableSaveLastData: true,
+    SettingBoxKey.savedRcmdTip: true,
+    SettingBoxKey.showHotRcmd: true,
+    SettingBoxKey.minLikeRatioForRecommend: 0,
+    SettingBoxKey.minDurationForRcmd: 0,
+    SettingBoxKey.minPlayForRcmd: 0,
+    SettingBoxKey.banWordForRecommend: '',
+    SettingBoxKey.banWordForZone: '',
+    SettingBoxKey.exemptFilterForFollowed: true,
+    SettingBoxKey.applyFilterToRelatedVideos: false,
+  });
+
+  VideoHttp.enableRcmdLive = true;
+  VideoHttp.zoneRegExp = RegExp('', caseSensitive: false);
+  VideoHttp.enableFilter = false;
+  RcmdLiveRecommender.density = 10;
+  RcmdLiveRecommender.resetSession();
+
+  RecommendFilter.minLikeRatioForRecommend = 0;
+  RecommendFilter.minDurationForRcmd = 0;
+  RecommendFilter.minPlayForRcmd = 0;
+  RecommendFilter.rcmdRegExp = RegExp('', caseSensitive: false);
+  RecommendFilter.enableFilter = false;
+  RecommendFilter.exemptFilterForFollowed = true;
+  RecommendFilter.applyFilterToRelatedVideos = false;
+
+  try {
+    Get.find<RcmdController>()
+      ..rcmdSource = source
+      ..enableSaveLastData = true
+      ..savedRcmdTip = true
+      ..lastRefreshAt = null
+      ..onReload();
+  } catch (e) {
+    if (kDebugMode) debugPrint('$e');
+  }
+
+  setState();
+  SmartDialog.showToast('已恢复官方 B 站默认推荐设置（${source.label} · 开启直播推荐）');
 }
