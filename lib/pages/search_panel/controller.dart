@@ -139,7 +139,12 @@ class SearchPanelController<R extends SearchNumData<T>, T>
     LoadingState<R> result,
     SearchKeywordFilter filter,
   ) async {
-    if (!filter.useAiFilter || !SearchAiHelper.isConfigured) {
+    if (!filter.useAiFilter) {
+      return result;
+    }
+    if (!SearchAiHelper.isConfigured) {
+      searchResultController?.aiStatusError.value = true;
+      searchResultController?.aiStatusText.value = 'AI 未配置 Key';
       return result;
     }
     if (result case Success<R>(:final response)) {
@@ -147,10 +152,24 @@ class SearchPanelController<R extends SearchNumData<T>, T>
       if (rawList != null && rawList.length > 1) {
         final preFiltered = filter.filterList(rawList);
         if (preFiltered.length > 1) {
-          response.list = await SearchAiHelper.filterAndRankItems(
+          searchResultController?.aiStatusError.value = false;
+          searchResultController?.aiStatusText.value =
+              'AI 筛选中 (${SearchAiHelper.modelLabel})...';
+          final aiRes = await SearchAiHelper.filterAndRankItems(
             preFiltered,
             filter,
           );
+          response.list = aiRes.items;
+          if (aiRes.error != null) {
+            searchResultController?.aiStatusError.value = !aiRes.usedAi;
+            searchResultController?.aiStatusText.value = aiRes.usedAi
+                ? 'AI 已核验 (${aiRes.error})'
+                : 'AI 失败: ${aiRes.error}';
+          } else if (aiRes.usedAi) {
+            searchResultController?.aiStatusError.value = false;
+            searchResultController?.aiStatusText.value =
+                'AI 已过滤 ${aiRes.keptCount}/${aiRes.totalCount} (${aiRes.model})';
+          }
         }
       }
     }
