@@ -377,7 +377,13 @@ abstract final class SearchAiHelper {
           {'role': 'user', 'content': '$trimmed$historyHint'},
         ];
 
-        Future<Map<String, dynamic>?> postMessages({bool withTools = false}) async {
+        final secondaryModel = effectiveFilterModelLabel;
+        var usedSecondary = false;
+
+        Future<Map<String, dynamic>?> postMessages({
+          bool withTools = false,
+          String? useModel,
+        }) async {
           final res = await _dio.post<dynamic>(
             _buildChatEndpoint(),
             options: Options(
@@ -387,7 +393,7 @@ abstract final class SearchAiHelper {
               },
             ),
             data: <String, dynamic>{
-              'model': modelLabel,
+              'model': useModel ?? modelLabel,
               'temperature': 0.1,
               'messages': messages,
               if (withTools) ...{
@@ -406,8 +412,15 @@ abstract final class SearchAiHelper {
           var toolFallback = false;
           for (var round = 0; round < 2; round++) {
             Map<String, dynamic>? data;
+            final roundModel = round == 0 ? modelLabel : secondaryModel;
+            if (round > 0 && roundModel != modelLabel) {
+              usedSecondary = true;
+            }
             try {
-              data = await postMessages(withTools: round == 0);
+              data = await postMessages(
+                withTools: round == 0,
+                useModel: roundModel,
+              );
             } on DioException catch (e) {
               final code = e.response?.statusCode;
               if (round == 0 && (code == 400 || code == 422)) {
@@ -456,7 +469,13 @@ abstract final class SearchAiHelper {
               'role': 'user',
               'content': '$trimmed\n\n【实时联网参考信息】\n$searchResult',
             };
-            final data = await postMessages(withTools: false);
+            if (secondaryModel != modelLabel) {
+              usedSecondary = true;
+            }
+            final data = await postMessages(
+              withTools: false,
+              useModel: secondaryModel,
+            );
             content = (data?['choices']?[0]?['message']?['content'] as String?)
                     ?.trim() ??
                 '';
@@ -495,10 +514,13 @@ abstract final class SearchAiHelper {
               exclude.isNotEmpty ||
               authors.isNotEmpty) {
             final sec = (sw.elapsedMilliseconds / 1000).toStringAsFixed(1);
+            final modelTag = usedSecondary
+                ? '主:$modelLabel→副:$secondaryModel'
+                : modelLabel;
             final webTag = webSearchCount > 0 ? ' · 已联网 $webSearchCount 次' : '';
             final summary = rawSummary.isNotEmpty
-                ? '✓ AI 已解析（$modelLabel$webTag · ${sec}s）：$rawSummary'
-                : '✓ AI 已解析（$modelLabel$webTag · ${sec}s）：${_formatBrief(all, any, exclude, authors, excludeReposts)}';
+                ? '✓ AI 已解析（$modelTag$webTag · ${sec}s）：$rawSummary'
+                : '✓ AI 已解析（$modelTag$webTag · ${sec}s）：${_formatBrief(all, any, exclude, authors, excludeReposts)}';
             return AiParsedSearchResult(
               filter: SearchKeywordFilter(
                 allKeywords: all,
@@ -921,7 +943,7 @@ abstract final class SearchAiHelper {
                           child: TextField(
                             controller: modelCtrl,
                             decoration: const InputDecoration(
-                              labelText: '主模型（理解搜索意图）',
+                              labelText: '主模型（仅首次理解需求）',
                               hintText: '如 gemini-4-hydrogen / deepseek-chat',
                               border: OutlineInputBorder(),
                               isDense: true,
@@ -989,7 +1011,7 @@ abstract final class SearchAiHelper {
                     TextField(
                       controller: filterModelCtrl,
                       decoration: const InputDecoration(
-                        labelText: '副模型（筛查过滤结果，留空则同主模型）',
+                        labelText: '副模型（后续联网整理与结果筛查，留空则同主模型）',
                         hintText: '推荐轻量便宜模型，如 gemini-3.1-flash-lite',
                         border: OutlineInputBorder(),
                         isDense: true,
@@ -1022,7 +1044,7 @@ abstract final class SearchAiHelper {
                             visualDensity: VisualDensity.compact,
                             selected: selectingFilterModel,
                             label: const Text(
-                              '副模型（筛查）',
+                              '副模型（后续）',
                               style: TextStyle(fontSize: 11.5),
                             ),
                             onSelected: (_) => setState(
