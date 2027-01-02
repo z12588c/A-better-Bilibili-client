@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/pages/search/controller.dart';
+import 'package:PiliPlus/pages/search/widgets/search_filter_dialog.dart';
 import 'package:PiliPlus/pages/search_panel/all/view.dart';
 import 'package:PiliPlus/pages/search_panel/article/view.dart';
 import 'package:PiliPlus/pages/search_panel/live/view.dart';
@@ -89,13 +90,60 @@ class _SearchResultPageState extends State<SearchResultPage>
           behavior: HitTestBehavior.opaque,
           child: SizedBox(
             width: double.infinity,
-            child: Text(
-              _searchResultController.keyword,
-              style: theme.textTheme.titleMedium,
-              maxLines: 1,
-            ),
+            child: Obx(() {
+              final text = _searchResultController.keywordFilter.value
+                  .toDisplayExpression();
+              return Text(
+                text.isNotEmpty ? text : _searchResultController.keyword,
+                style: theme.textTheme.titleMedium,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              );
+            }),
           ),
         ),
+        actions: [
+          Obx(() {
+            final active =
+                _searchResultController.keywordFilter.value.hasAdvancedRules;
+            return IconButton(
+              tooltip: '搜索条件（包含/排除关键词）',
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    Icons.tune_rounded,
+                    size: 21,
+                    color: active ? theme.colorScheme.primary : null,
+                  ),
+                  if (active)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              onPressed: () async {
+                final next = await showSearchKeywordFilterDialog(
+                  context,
+                  initialFilter: _searchResultController.keywordFilter.value,
+                );
+                if (next != null && next.hasPositiveKeywords) {
+                  _searchResultController.updateKeywordFilter(next);
+                }
+              },
+            );
+          }),
+          const SizedBox(width: 6),
+        ],
       ),
       body: ViewSafeArea.horizontal(
         child: Column(
@@ -150,6 +198,78 @@ class _SearchResultPageState extends State<SearchResultPage>
                 }
               },
             ),
+            Obx(() {
+              final f = _searchResultController.keywordFilter.value;
+              if (!f.hasAdvancedRules) return const SizedBox.shrink();
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+                child: Row(
+                  children: [
+                    if (f.allKeywords.isNotEmpty) ...[
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          '含全部: ${f.allKeywords.join(' ')}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () async {
+                          final next = await showSearchKeywordFilterDialog(
+                            context,
+                            initialFilter: f,
+                          );
+                          if (next != null && next.hasPositiveKeywords) {
+                            _searchResultController.updateKeywordFilter(next);
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (f.anyKeywords.isNotEmpty) ...[
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          '含任一: ${f.anyKeywords.join(' / ')}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () async {
+                          final next = await showSearchKeywordFilterDialog(
+                            context,
+                            initialFilter: f,
+                          );
+                          if (next != null && next.hasPositiveKeywords) {
+                            _searchResultController.updateKeywordFilter(next);
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (f.excludeKeywords.isNotEmpty)
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor: theme.colorScheme.errorContainer
+                            .withValues(alpha: 0.45),
+                        label: Text(
+                          '排除: ${f.excludeKeywords.join(' ')}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
+                        ),
+                        onPressed: () async {
+                          final next = await showSearchKeywordFilterDialog(
+                            context,
+                            initialFilter: f,
+                          );
+                          if (next != null && next.hasPositiveKeywords) {
+                            _searchResultController.updateKeywordFilter(next);
+                          }
+                        },
+                      ),
+                  ],
+                ),
+              );
+            }),
             Expanded(
               child: tabBarView(
                 controller: _tabController,
