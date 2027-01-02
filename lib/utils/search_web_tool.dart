@@ -65,7 +65,8 @@ abstract final class SearchWebTool {
       );
       final data =
           res.data is String ? jsonDecode(res.data as String) : res.data;
-      final tagList = data is Map ? data['result']?['tag'] : null;
+      final resultMap = data is Map ? data['result'] : null;
+      final tagList = resultMap is Map ? resultMap['tag'] : null;
       final out = <String>[];
       if (tagList is List) {
         for (final item in tagList.take(8)) {
