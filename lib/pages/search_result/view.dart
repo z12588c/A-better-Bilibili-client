@@ -200,6 +200,8 @@ class _SearchResultPageState extends State<SearchResultPage>
             ),
             Obx(() {
               final f = _searchResultController.keywordFilter.value;
+              final statusText = _searchResultController.aiStatusText.value;
+              final isErr = _searchResultController.aiStatusError.value;
               if (!f.hasAdvancedRules) return const SizedBox.shrink();
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -210,17 +212,25 @@ class _SearchResultPageState extends State<SearchResultPage>
                       InputChip(
                         visualDensity: VisualDensity.compact,
                         avatar: Icon(
-                          Icons.auto_awesome_rounded,
+                          isErr
+                              ? Icons.warning_amber_rounded
+                              : Icons.auto_awesome_rounded,
                           size: 14,
-                          color: theme.colorScheme.primary,
+                          color: isErr
+                              ? theme.colorScheme.error
+                              : theme.colorScheme.primary,
                         ),
-                        backgroundColor: theme.colorScheme.primaryContainer
-                            .withValues(alpha: 0.45),
+                        backgroundColor: (isErr
+                                ? theme.colorScheme.errorContainer
+                                : theme.colorScheme.primaryContainer)
+                            .withValues(alpha: 0.48),
                         label: Text(
-                          'AI 语义过滤',
+                          statusText.isNotEmpty ? statusText : 'AI 语义过滤',
                           style: TextStyle(
                             fontSize: 12,
-                            color: theme.colorScheme.onPrimaryContainer,
+                            color: isErr
+                                ? theme.colorScheme.onErrorContainer
+                                : theme.colorScheme.onPrimaryContainer,
                           ),
                         ),
                         onPressed: () async {
@@ -235,7 +245,52 @@ class _SearchResultPageState extends State<SearchResultPage>
                       ),
                       const SizedBox(width: 6),
                     ],
-                    if (f.allKeywords.isNotEmpty) ...[
+                   
+                    if (f.onlyAuthors.isNotEmpty) ...[
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.person_outline_rounded, size: 14),
+                        label: Text(
+                          '仅看UP: ${f.onlyAuthors.join(' ')}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () async {
+                          final next = await showSearchKeywordFilterDialog(
+                            context,
+                            initialFilter: f,
+                          );
+                          if (next != null && next.hasPositiveKeywords) {
+                            _searchResultController.updateKeywordFilter(next);
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (f.excludeReposts) ...[
+                      InputChip(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor: theme.colorScheme.errorContainer
+                            .withValues(alpha: 0.45),
+                        label: Text(
+                          '排除转载/切片',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
+                        ),
+                        onPressed: () async {
+                          final next = await showSearchKeywordFilterDialog(
+                            context,
+                            initialFilter: f,
+                          );
+                          if (next != null && next.hasPositiveKeywords) {
+                            _searchResultController.updateKeywordFilter(next);
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                     if (f.allKeywords.isNotEmpty) ...[
                       InputChip(
                         visualDensity: VisualDensity.compact,
                         label: Text(
