@@ -31,7 +31,7 @@ List<SettingsModel> get recommendSettings => [
     subtitle: '开启后首页推荐流按设定密度结合观看偏好推荐直播，关闭则过滤直播',
     leading: const Icon(Icons.live_tv_outlined),
     setKey: SettingBoxKey.enableRcmdLive,
-    defaultVal: true,
+    defaultVal: false,
     onChanged: (value) {
       VideoHttp.enableRcmdLive = value;
       RcmdLiveRecommender.resetSession();
@@ -136,7 +136,7 @@ List<SettingsModel> get recommendSettings => [
     subtitle: '其它（如热门视频、搜索等）均不受过滤器影响，无法豁免相关视频中的已关注UP',
     leading: const Icon(Icons.explore_outlined),
     setKey: SettingBoxKey.applyFilterToRelatedVideos,
-    defaultVal: false,
+    defaultVal: true,
     onChanged: (value) => RecommendFilter.applyFilterToRelatedVideos = value,
   ),
 ];
