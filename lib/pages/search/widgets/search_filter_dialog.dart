@@ -187,7 +187,13 @@ class _SearchKeywordFilterDialogState
 
   Future<void> _applyAndClose() async {
     var filter = _buildCurrentFilter();
-    if (!filter.hasPositiveKeywords && _intentCtr.text.trim().isNotEmpty) {
+    final hasAnyCondition =
+        filter.allKeywords.isNotEmpty ||
+        filter.anyKeywords.isNotEmpty ||
+        filter.excludeKeywords.isNotEmpty ||
+        filter.onlyAuthors.isNotEmpty ||
+        filter.excludeReposts;
+    if (!hasAnyCondition && _intentCtr.text.trim().isNotEmpty) {
       setState(() => _isParsing = true);
       try {
         final parsed = await SearchAiHelper.parseNaturalQuery(
