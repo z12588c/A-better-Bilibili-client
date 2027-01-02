@@ -105,7 +105,10 @@ abstract final class SearchAiHelper {
   static bool get isConfigured => SubtitleTranslator.apiKey.trim().isNotEmpty;
 
   static String get modelLabel {
-    final m = SubtitleTranslator.apiModel.trim();
+    var m = SubtitleTranslator.apiModel.trim();
+    if (m.startsWith('models/')) {
+      m = m.substring('models/'.length);
+    }
     return m.isNotEmpty ? m : 'gpt-4o-mini';
   }
 
@@ -150,20 +153,27 @@ abstract final class SearchAiHelper {
     if (e is DioException) {
       final code = e.response?.statusCode;
       final body = e.response?.data;
-      String? apiMsg;
-      if (body is Map) {
-        apiMsg = body['error']?['message']?.toString() ??
-            body['message']?.toString();
-      } else if (body is String && body.isNotEmpty) {
-        try {
-          final parsed = jsonDecode(body);
-          if (parsed is Map) {
-            apiMsg = parsed['error']?['message']?.toString() ??
-                parsed['message']?.toString();
-          }
-        } catch (_) {
-          apiMsg = body.length > 80 ? body.substring(0, 80) : body;
+      String? extractMsg(dynamic obj) {
+        if (obj is Map) {
+          return obj['error']?['message']?.toString() ??
+              obj['message']?.toString();
         }
+        if (obj is List && obj.isNotEmpty) {
+          return extractMsg(obj.first);
+        }
+        return null;
+      }
+
+      String? apiMsg = extractMsg(body);
+      if (apiMsg == null && body is String && body.isNotEmpty) {
+        try {
+          apiMsg = extractMsg(jsonDecode(body));
+        } catch (_) {
+          apiMsg = body.length > 100 ? body.substring(0, 100) : body;
+        }
+      }
+      if (code == 503 && (apiMsg == null || apiMsg.isEmpty)) {
+        apiMsg = '服务端暂时过载/不可用，请稍后重试或切换其他模型';
       }
       if (code != null) {
         return apiMsg != null && apiMsg.isNotEmpty
@@ -204,7 +214,10 @@ abstract final class SearchAiHelper {
         final out = <String>[];
         final seen = <String>{};
         for (final item in list) {
-          final id = item is Map ? item['id']?.toString().trim() : null;
+          var id = item is Map ? item['id']?.toString().trim() : null;
+          if (id != null && id.startsWith('models/')) {
+            id = id.substring('models/'.length);
+          }
           if (id != null && id.isNotEmpty && seen.add(id)) {
             out.add(id);
           }
@@ -230,7 +243,10 @@ abstract final class SearchAiHelper {
     if (apiKey.trim().isEmpty) {
       return (ok: false, message: '请先填写 API Key');
     }
-    final useModel = model.trim().isEmpty ? 'gpt-4o-mini' : model.trim();
+    var useModel = model.trim().isEmpty ? 'gpt-4o-mini' : model.trim();
+    if (useModel.startsWith('models/')) {
+      useModel = useModel.substring('models/'.length);
+    }
     final sw = Stopwatch()..start();
     try {
       final res = await _dio.post<dynamic>(
@@ -676,6 +692,7 @@ abstract final class SearchAiHelper {
     final baseCtrl = TextEditingController(text: SubtitleTranslator.apiBaseUrl);
     final keyCtrl = TextEditingController(text: SubtitleTranslator.apiKey);
     final modelCtrl = TextEditingController(text: SubtitleTranslator.apiModel);
+    final modelFilterCtrl = TextEditingController();
 
     var fetchedModels = <String>[];
     var isFetchingModels = false;
@@ -836,30 +853,71 @@ abstract final class SearchAiHelper {
                       ],
                     ),
                     if (quickModels.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 110),
-                        child: SingleChildScrollView(
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final m in quickModels.take(30))
-                                ChoiceChip(
-                                  visualDensity: VisualDensity.compact,
-                                  selected: modelCtrl.text.trim() == m,
-                                  label: Text(
-                                    m,
-                                    style: const TextStyle(fontSize: 11.5),
-                                  ),
-                                  onSelected: (_) {
-                                    modelCtrl.text = m;
-                                    setState(() {});
-                                  },
-                                ),
-                            ],
+                      if (quickModels.length > 6) ...[
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: modelFilterCtrl,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: '筛选模型（共 ${quickModels.length} 个，如 neon / flash / pro）',
+                            prefixIcon: const Icon(Icons.search, size: 16),
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
                           ),
                         ),
+                      ],
+                      const SizedBox(height: 8),
+                      Builder(
+                        builder: (_) {
+                          final q = modelFilterCtrl.text.trim().toLowerCase();
+                          final visibleModels = q.isEmpty
+                              ? quickModels
+                              : quickModels
+                                    .where((m) => m.toLowerCase().contains(q))
+                                    .toList();
+                          if (visibleModels.isEmpty) {
+                            return Text(
+                              '未在当前接口返回的 ${quickModels.length} 个模型中找到「$q」（可直接在上方模型名称框手动输入）',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            );
+                          }
+                          return ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 150),
+                            child: SingleChildScrollView(
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final m in visibleModels)
+                                    ChoiceChip(
+                                      visualDensity: VisualDensity.compact,
+                                      selected: modelCtrl.text
+                                              .trim()
+                                              .replaceFirst(
+                                                RegExp(r'^models/'),
+                                                '',
+                                              ) ==
+                                          m,
+                                      label: Text(
+                                        m,
+                                        style: const TextStyle(fontSize: 11.5),
+                                      ),
+                                      onSelected: (_) {
+                                        modelCtrl.text = m;
+                                        setState(() {});
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                     if (statusMsg != null && statusMsg!.isNotEmpty) ...[
