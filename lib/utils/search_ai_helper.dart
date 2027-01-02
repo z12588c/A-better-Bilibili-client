@@ -321,8 +321,8 @@ abstract final class SearchAiHelper {
                     '你是 B 站视频高级搜索意图解析助手。把用户的自然语言搜索需求拆解为精准的 B 站搜索条件，并严格只输出 JSON（不要 Markdown 代码块或多余文字）：\n'
                     '{"all":["核心必含短词"],"any":["细分方向或近义词"],"exclude":["排除词"],"authors":["若指定了某UP主本人则填UP主名"],"excludeReposts":false,"summary":"一句话说明你理解的搜索意图"}\n'
                     '规则：\n'
-                    '1. all 放最核心的主题词（1~3个简短词，不要保留“的/视频/相关”等助词，例如“血狼破军的测评视频”应拆为 all:["血狼破军","测评"]，而不是整句）；\n'
-                    '2. 如果用户说“某某的测评/某某本人的视频”或“不要转载/只要本人”，把该 UP 主名称填入 authors（例如 ["血狼破军"]），并把 excludeReposts 设为 true；\n'
+                    '1. all 放最核心的主题词（1~3个简短词，不要保留“的/视频/相关”等助词，例如“某UP主的测评视频”应拆为 all:["某UP主","测评"]，而不是整句）；\n'
+                    '2. 如果用户说“某某的测评/某某本人的视频”或“不要转载/只要本人”，把该 UP 主名称填入 authors（例如 ["某UP主"]），并把 excludeReposts 设为 true；\n'
                     '3. 如果用户说不要转载/搬运/切片/录播，设 excludeReposts: true，并在 exclude 中补充 ["转载","搬运","切片","录播"]；\n'
                     '4. any 放“或者/任一”条件及同义词（0~4个短词）；无则 []；\n'
                     '5. 无排除词时 exclude 为 []，无指定 UP 主时 authors 为 []。',
@@ -482,7 +482,7 @@ abstract final class SearchAiHelper {
         .replaceAll(RegExp(r'\s*(?:或者|或是|或)\s*'), '|')
         .trim();
 
-    // 5. 拆分中文「A的B」结构（例如“血狼破军的测评” -> 拆为 “血狼破军” + “测评”）
+   // 5. 拆分中文「A的B」结构（例如“某UP主的测评” -> 拆为 “某UP主” + “测评”）
     final possessiveMatch = RegExp(r'^([^\s,，。；;的]{2,14})的(.+)$').firstMatch(text);
     if (possessiveMatch != null) {
       final left = possessiveMatch.group(1)!.trim();
