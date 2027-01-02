@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:PiliPlus/utils/search_keyword_filter.dart';
@@ -378,11 +379,14 @@ abstract final class SearchAiHelper {
         ];
 
         final secondaryModel = effectiveFilterModelLabel;
+        final hasDistinctSecondary = secondaryModel != modelLabel;
         var usedSecondary = false;
+        var primaryTimedOutFallback = false;
 
         Future<Map<String, dynamic>?> postMessages({
           bool withTools = false,
           String? useModel,
+          Duration? timeout,
         }) async {
           final res = await _dio.post<dynamic>(
             _buildChatEndpoint(),
@@ -391,6 +395,8 @@ abstract final class SearchAiHelper {
                 'Authorization': 'Bearer ${SubtitleTranslator.apiKey.trim()}',
                 'Content-Type': 'application/json',
               },
+              sendTimeout: timeout,
+              receiveTimeout: timeout,
             ),
             data: <String, dynamic>{
               'model': useModel ?? modelLabel,
@@ -407,20 +413,63 @@ abstract final class SearchAiHelper {
           return data is Map<String, dynamic> ? data : null;
         }
 
+        Future<Map<String, dynamic>?> callPrimaryOrFallback({
+          required bool withTools,
+        }) async {
+          if (!hasDistinctSecondary) {
+            return postMessages(withTools: withTools, useModel: modelLabel);
+          }
+          try {
+            return await postMessages(
+              withTools: withTools,
+              useModel: modelLabel,
+              timeout: const Duration(seconds: 10),
+            ).timeout(const Duration(seconds: 10));
+          } on TimeoutException {
+            primaryTimedOutFallback = true;
+            usedSecondary = true;
+            return postMessages(
+              withTools: withTools,
+              useModel: secondaryModel,
+            );
+          } on DioException catch (e) {
+            final code = e.response?.statusCode;
+            if (withTools && (code == 400 || code == 422)) {
+              rethrow;
+            }
+            final isTimeout =
+                e.type == DioExceptionType.receiveTimeout ||
+                e.type == DioExceptionType.connectionTimeout ||
+                e.type == DioExceptionType.sendTimeout;
+            if (isTimeout || code == 429 || (code != null && code >= 500)) {
+              primaryTimedOutFallback = true;
+              usedSecondary = true;
+              return postMessages(
+                withTools: withTools,
+                useModel: secondaryModel,
+              );
+            }
+            rethrow;
+          }
+        }
+
         String content = '';
         if (useWeb) {
           var toolFallback = false;
           for (var round = 0; round < 2; round++) {
             Map<String, dynamic>? data;
-            final roundModel = round == 0 ? modelLabel : secondaryModel;
-            if (round > 0 && roundModel != modelLabel) {
-              usedSecondary = true;
-            }
-            try {
-              data = await postMessages(
-                withTools: round == 0,
-                useModel: roundModel,
-              );
+           try {
+              if (round == 0) {
+                data = await callPrimaryOrFallback(withTools: true);
+              } else {
+                if (hasDistinctSecondary) {
+                  usedSecondary = true;
+                }
+                data = await postMessages(
+                  withTools: false,
+                  useModel: secondaryModel,
+                );
+              }
             } on DioException catch (e) {
               final code = e.response?.statusCode;
               if (round == 0 && (code == 400 || code == 422)) {
@@ -469,7 +518,7 @@ abstract final class SearchAiHelper {
               'role': 'user',
               'content': '$trimmed\n\n【实时联网参考信息】\n$searchResult',
             };
-            if (secondaryModel != modelLabel) {
+            if (hasDistinctSecondary) {
               usedSecondary = true;
             }
             final data = await postMessages(
@@ -481,7 +530,7 @@ abstract final class SearchAiHelper {
                 '';
           }
         } else {
-          final data = await postMessages(withTools: false);
+          final data = await callPrimaryOrFallback(withTools: false);
           content = (data?['choices']?[0]?['message']?['content'] as String?)
                   ?.trim() ??
               '';
@@ -514,9 +563,11 @@ abstract final class SearchAiHelper {
               exclude.isNotEmpty ||
               authors.isNotEmpty) {
             final sec = (sw.elapsedMilliseconds / 1000).toStringAsFixed(1);
-            final modelTag = usedSecondary
-                ? '主:$modelLabel→副:$secondaryModel'
-                : modelLabel;
+          final modelTag = primaryTimedOutFallback
+                ? '主超时切副:$secondaryModel'
+                : (usedSecondary
+                      ? '主:$modelLabel→副:$secondaryModel'
+                      : modelLabel);
             final webTag = webSearchCount > 0 ? ' · 已联网 $webSearchCount 次' : '';
             final summary = rawSummary.isNotEmpty
                 ? '✓ AI 已解析（$modelTag$webTag · ${sec}s）：$rawSummary'
