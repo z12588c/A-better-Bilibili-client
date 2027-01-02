@@ -10,6 +10,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/search_result/controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/search_keyword_filter.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
@@ -58,9 +59,15 @@ class SearchPanelController<R extends SearchNumData<T>, T>
   }
 
   StreamSubscription? _listener;
+  StreamSubscription? _filterListener;
+
+  SearchKeywordFilter get activeKeywordFilter =>
+      searchResultController?.keywordFilter.value ??
+      SearchKeywordFilter.fromRawQuery(keyword);
 
   void cancelListener() {
     _listener?.cancel();
+    _filterListener?.cancel();
   }
 
   @override
@@ -73,13 +80,29 @@ class SearchPanelController<R extends SearchNumData<T>, T>
           scrollController.animToTop();
         }
       });
+      _filterListener = searchResultController!.filterVersion.listen((_) {
+        onReload();
+      });
     } catch (_) {}
     queryData();
   }
 
   @override
   List<T>? getDataList(R response) {
-    return response.list;
+    final list = response.list;
+    if (list == null || list.isEmpty) return list;
+    final filter = activeKeywordFilter;
+    if (!filter.hasAdvancedRules && filter.allKeywords.length <= 1) {
+      return list;
+    }
+    return list
+        .where(
+          (item) => filter.matchesItem(
+            item,
+            enforceAll: filter.allKeywords.length > 1,
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -101,22 +124,75 @@ class SearchPanelController<R extends SearchNumData<T>, T>
     }
   }
 
+  Future<LoadingState<R>> _querySingleKeyword(String queryKeyword) =>
+      SearchHttp.searchByType<R>(
+        searchType: searchType_,
+        keyword: queryKeyword,
+        page: page,
+        order: order,
+        duration: videoDurationType?.index,
+        tids: videoZoneType?.tids,
+        orderSort: userOrderType?.value.orderSort,
+        userType: userType?.value.index,
+        categoryId: articleZoneType?.value.categoryId,
+        pubBegin: pubBegin,
+        pubEnd: pubEnd,
+        gaiaVtoken: gaiaVtoken,
+        onSuccess: _onSuccess,
+      );
+
   @override
-  Future<LoadingState<R>> customGetData() => SearchHttp.searchByType<R>(
-    searchType: searchType_,
-    keyword: keyword,
-    page: page,
-    order: order,
-    duration: videoDurationType?.index,
-    tids: videoZoneType?.tids,
-    orderSort: userOrderType?.value.orderSort,
-    userType: userType?.value.index,
-    categoryId: articleZoneType?.value.categoryId,
-    pubBegin: pubBegin,
-    pubEnd: pubEnd,
-    gaiaVtoken: gaiaVtoken,
-    onSuccess: _onSuccess,
-  );
+  Future<LoadingState<R>> customGetData() async {
+    final queries = activeKeywordFilter.toApiQueries();
+    if (queries.isEmpty) {
+      return _querySingleKeyword(keyword);
+    }
+    if (queries.length == 1) {
+      return _querySingleKeyword(queries.first);
+    }
+    // 当仅填写「含有某个关键词」（OR）多个词条时，并发拉取并交叉去重合并结果
+    final responses = await Future.wait(queries.map(_querySingleKeyword));
+    R? base;
+    final lists = <List<T>>[];
+    int totalNum = 0;
+    for (final res in responses) {
+      if (res case Success<R>(:final response)) {
+        base ??= response;
+        totalNum += response.numResults ?? 0;
+        if (response.list != null && response.list!.isNotEmpty) {
+          lists.add(response.list!);
+        }
+      }
+    }
+    if (base == null) {
+      return responses.first;
+    }
+    final merged = <T>[];
+    final seen = <Object>{};
+    final maxLen = lists.fold<int>(0, (m, l) => l.length > m ? l.length : m);
+    for (var i = 0; i < maxLen; i++) {
+      for (final l in lists) {
+        if (i >= l.length) continue;
+        final item = l[i];
+        final key = item is SearchVideoItemModel
+            ? (item.bvid ?? item.aid ?? item)
+            : (item is SearchUserItemModel
+                ? (item.mid ?? item)
+                : (item is SearchLiveItemModel
+                    ? (item.roomid ?? item)
+                    : (item is SearchArticleItemModel
+                        ? (item.id ?? item)
+                        : item)));
+        if (key != null && seen.add(key)) {
+          merged.add(item);
+        }
+      }
+    }
+    base
+      ..list = merged
+      ..numResults = totalNum;
+    return Success<R>(base);
+  }
 
   void _onSuccess(String gaiaVtoken) {
     this.gaiaVtoken = gaiaVtoken;
@@ -138,6 +214,7 @@ class SearchPanelController<R extends SearchNumData<T>, T>
 
   @override
   void onClose() {
+    cancelListener();
     _stopTimer();
     super.onClose();
   }
