@@ -114,7 +114,7 @@ class StoryFeedItem {
     if (coverUrl != null && coverUrl.startsWith('//')) {
       coverUrl = 'https:$coverUrl';
     }
-    var faceUrl = item.owner.face;
+    var faceUrl = item.owner is Owner ? (item.owner as Owner).face : null;
     if (faceUrl != null && faceUrl.startsWith('//')) {
       faceUrl = 'https:$faceUrl';
     }
