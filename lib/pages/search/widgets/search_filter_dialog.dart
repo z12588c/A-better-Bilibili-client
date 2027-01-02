@@ -1,5 +1,6 @@
 import 'package:PiliPlus/utils/search_ai_helper.dart';
 import 'package:PiliPlus/utils/search_keyword_filter.dart';
+import 'package:PiliPlus/utils/search_web_tool.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,6 +40,7 @@ class _SearchKeywordFilterDialogState
   bool _hasDefault = SearchKeywordFilter.hasDefault();
   bool _excludeReposts = false;
   bool _useAiFilter = false;
+  bool _enableWebSearch = SearchWebTool.enabled;
   bool _isParsing = false;
   bool _lastParseFailed = false;
   String? _aiSummary;
@@ -355,48 +357,40 @@ class _SearchKeywordFilterDialogState
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () {
-                              if (!aiReady) {
-                                _openAiConfig();
-                                return;
-                              }
-                              setState(() => _useAiFilter = !_useAiFilter);
-                            },
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  height: 28,
-                                  child: Switch(
-                                    value: _useAiFilter && aiReady,
-                                    onChanged: (v) {
-                                      if (!aiReady) {
-                                        _openAiConfig();
-                                        return;
-                                      }
-                                      setState(() => _useAiFilter = v);
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    'AI 语义过滤结果',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
+                       FilterChip(
+                          selected: _enableWebSearch,
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(Icons.public_rounded, size: 15),
+                          label: const Text(
+                            '联网搜索',
+                            style: TextStyle(fontSize: 12),
                           ),
+                          onSelected: (v) {
+                            SearchWebTool.enabled = v;
+                            setState(() => _enableWebSearch = v);
+                          },
                         ),
-                        const SizedBox(width: 8),
+                        FilterChip(
+                          selected: _useAiFilter && aiReady,
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(Icons.filter_alt_outlined, size: 15),
+                          label: const Text(
+                            'AI 语义过滤结果',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          onSelected: (v) {
+                            if (!aiReady) {
+                              _openAiConfig();
+                              return;
+                            }
+                            setState(() => _useAiFilter = v);
+                          },
+                        ),
                         FilledButton.tonalIcon(
                           onPressed: _isParsing ? null : _parseIntent,
                           style: FilledButton.styleFrom(
