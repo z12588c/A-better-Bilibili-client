@@ -11,9 +11,12 @@ import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
+import 'package:PiliPlus/models/common/search/search_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
+import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/fav/fav_folder/data.dart';
+import 'package:PiliPlus/models_new/search/search_rcmd/data.dart';
 import 'package:PiliPlus/models_new/video/video_shot/data.dart';
 import 'package:PiliPlus/pages/story_feed/models/story_feed_item.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -80,6 +83,8 @@ class StoryFeedController extends GetxController {
   static const _kShowDanmaku = 'storyFeed_showDanmaku';
   static const _kBlockedMids = 'storyFeed_blockedMids';
   static const _kDataSaver = 'storyFeed_dataSaver';
+  static const _kFocusKeywords = 'storyFeed_focusKeywords';
+  static const _kExcludeKeywords = 'storyFeed_excludeKeywords';
 
   final PageController pageController = PageController();
 
@@ -148,6 +153,29 @@ class StoryFeedController extends GetxController {
         .whereType<num>()
         .map((e) => e.toInt()).toSet(),
   );
+
+  // 定向刷视频关键词 & 排除关键词
+  late final RxList<String> focusKeywords = RxList<String>(
+    ((GStorage.setting.get(_kFocusKeywords, defaultValue: <dynamic>[]) as List?) ??
+            const <dynamic>[])
+        .map((e) => e?.toString().trim() ?? '')
+        .where((e) => e.isNotEmpty)
+        .toList(),
+  );
+  late final RxList<String> excludeKeywords = RxList<String>(
+    ((GStorage.setting.get(_kExcludeKeywords, defaultValue: <dynamic>[]) as List?) ??
+            const <dynamic>[])
+        .map((e) => e?.toString().trim() ?? '')
+        .where((e) => e.isNotEmpty)
+        .toList(),
+  );
+
+  // 推荐关键词（融合关联联想词、视频标签、搜索历史、搜索发现与热搜）
+  final RxList<String> recommendedKeywords = <String>[].obs;
+  final RxBool isLoadingKeywords = false.obs;
+  final Map<String, int> _keywordPages = <String, int>{};
+  final List<String> _harvestedTags = <String>[];
+  int _keywordCursor = 0;
 
   // 触发单条互动按钮局部刷新
   final RxInt interactionVersion = 0.obs;
@@ -441,6 +469,8 @@ class StoryFeedController extends GetxController {
       }
       _seenBvids.clear();
       _resolvingMap.clear();
+      _keywordPages.clear();
+      _keywordCursor = 0;
       items.clear();
       currentIndex.value = 0;
       _freshIdx++;
@@ -450,7 +480,9 @@ class StoryFeedController extends GetxController {
     isLoadingFeed.value = false;
 
     if (fetched.isEmpty) {
-      feedError.value = '暂时没有拉取到可播放的推荐视频，请下拉或点击重试';
+      feedError.value = focusKeywords.isNotEmpty
+          ? '未找到符合当前关键词的视频，可调整关键词或排除词后重试'
+          : '暂时没有拉取到可播放的推荐视频，请下拉或点击重试';
       return;
     }
 
@@ -473,15 +505,200 @@ class StoryFeedController extends GetxController {
     }
   }
 
+  bool _matchesExcludeKeywords(String title, String ownerName, [String? tag]) {
+    if (excludeKeywords.isEmpty) return false;
+    final combined = '$title $ownerName ${tag ?? ''}'.toLowerCase();
+    for (final ex in excludeKeywords) {
+      final lower = ex.toLowerCase();
+      if (lower.isNotEmpty && combined.contains(lower)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _harvestVideoTags(String? rawTag) {
+    if (rawTag == null || rawTag.trim().isEmpty) return;
+    final existing = _harvestedTags.map((e) => e.toLowerCase()).toSet();
+    for (final part in rawTag.split(RegExp(r'[,，/]'))) {
+      final t = part.trim();
+      if (t.length < 2 || t.length > 14) continue;
+      if (existing.add(t.toLowerCase())) {
+        _harvestedTags.insert(0, t);
+        if (_harvestedTags.length > 40) {
+          _harvestedTags.removeLast();
+        }
+      }
+    }
+  }
+
+  /// 刷新刷视频推荐关键词（关联联想词 + 已刷视频标签 + 搜索历史 + 搜索发现 + 热搜）。
+  Future<void> refreshRecommendedKeywords({
+    List<String>? seedKeywords,
+    List<String>? excludeList,
+  }) async {
+    if (isLoadingKeywords.value) return;
+    isLoadingKeywords.value = true;
+    try {
+      final seeds = seedKeywords ?? focusKeywords.toList();
+      final excluded = <String>{
+        ...seeds.map((e) => e.toLowerCase()),
+        ...(excludeList ?? excludeKeywords).map((e) => e.toLowerCase()),
+      };
+      final candidates = <String>[];
+      final seen = <String>{};
+
+      void addWord(String? raw) {
+        final w = raw?.trim() ?? '';
+        if (w.isEmpty || w.length > 18) return;
+        final lower = w.toLowerCase();
+        if (excluded.contains(lower) || !seen.add(lower)) return;
+        candidates.add(w);
+      }
+
+      // 1. 基于当前已选关键词获取 B 站搜索联想词
+      final activeSeeds = seeds.take(2).toList();
+      if (activeSeeds.isNotEmpty) {
+        final suggestList = await Future.wait(
+          activeSeeds.map((kw) => SearchHttp.searchSuggest(term: kw)),
+        );
+        for (final res in suggestList) {
+          if (res case Success(:final response)) {
+            for (final item in response.tag ?? const []) {
+              addWord(item.term);
+            }
+          }
+        }
+      }
+
+      // 2. 近期拉取视频的相关标签
+      for (final t in _harvestedTags.take(12)) {
+        addWord(t);
+      }
+
+      // 3. 本地搜索历史
+      final history =
+          (GStorage.historyWord.get('cacheList') as List?) ?? const [];
+      for (final h in history.take(8)) {
+        final raw = h?.toString().trim() ?? '';
+        if (raw.isNotEmpty && !raw.contains(' -')) {
+          addWord(raw);
+        }
+      }
+
+      // 4. B 站搜索发现 + 热门榜单
+      final extra = await Future.wait<LoadingState<SearchRcmdData>>([
+        SearchHttp.searchRecommend(),
+        SearchHttp.searchTrending(limit: 10),
+      ]);
+      for (final res in extra) {
+        if (res case Success<SearchRcmdData>(:final response)) {
+          for (final item in response.list ?? const []) {
+            addWord(item.showName.isNotEmpty ? item.showName : item.keyword);
+          }
+        }
+      }
+
+      recommendedKeywords.assignAll(candidates.take(24));
+    } catch (_) {
+    } finally {
+      isLoadingKeywords.value = false;
+    }
+  }
+
+  /// 应用刷视频关键词 & 排除词配置，并立即刷新视频流。
+  Future<void> applyKeywordConfig({
+    required List<String> focus,
+    required List<String> exclude,
+  }) async {
+    focusKeywords.assignAll(focus);
+    excludeKeywords.assignAll(exclude);
+    await GStorage.setting.put(_kFocusKeywords, focus);
+    await GStorage.setting.put(_kExcludeKeywords, exclude);
+    unawaited(refreshRecommendedKeywords(seedKeywords: focus, excludeList: exclude));
+    await loadInitialFeed(refresh: true);
+    if (focus.isNotEmpty) {
+      SmartDialog.showToast('已围绕「${focus.take(2).join('、')}${focus.length > 2 ? '等' : ''}」定向刷视频');
+    } else if (exclude.isNotEmpty) {
+      SmartDialog.showToast('已更新排除词条并刷新视频流');
+    } else {
+      SmartDialog.showToast('已恢复默认推荐刷视频');
+    }
+  }
+
   Future<List<StoryFeedItem>> _fetchBatch() async {
     final result = <StoryFeedItem>[];
 
-    bool shouldKeep(StoryFeedItem? item) {
+    bool shouldKeep(StoryFeedItem? item, [String? rawTag]) {
       if (item == null) return false;
       if (item.ownerMid != null && blockedMids.contains(item.ownerMid)) {
         return false;
       }
+      if (_matchesExcludeKeywords(item.title, item.ownerName, rawTag)) {
+        return false;
+      }
       return _seenBvids.add(item.bvid);
+    }
+
+    // 若用户选定了定向关键词，则围绕这些关键词并发检索并交叉混排
+    if (focusKeywords.isNotEmpty) {
+      final kwList = focusKeywords.toList();
+      final batchCount = kwList.length < 3 ? kwList.length : 3;
+      final selected = <String>[];
+      for (var i = 0; i < batchCount; i++) {
+        selected.add(kwList[(_keywordCursor + i) % kwList.length]);
+      }
+      _keywordCursor = (_keywordCursor + batchCount) % kwList.length;
+
+      final responses = await Future.wait(
+        selected.map((kw) {
+          final nextPage = (_keywordPages[kw] ?? 0) + 1;
+          _keywordPages[kw] = nextPage;
+          return SearchHttp.searchByType<SearchVideoData>(
+            searchType: SearchType.video,
+            keyword: kw,
+            page: nextPage,
+            order: 'totalrank',
+            onSuccess: (_) {},
+          );
+        }),
+      );
+
+      final buckets = <List<StoryFeedItem>>[];
+      for (var i = 0; i < responses.length; i++) {
+        final kw = selected[i];
+        final res = responses[i];
+        final bucket = <StoryFeedItem>[];
+        if (res case Success<SearchVideoData>(:final response)) {
+          for (final raw in response.list ?? const <SearchVideoItemModel>[]) {
+            _harvestVideoTags(raw.tag);
+            final item = StoryFeedItem.fromSearchVideo(
+              raw,
+              matchedKeyword: kw,
+            );
+            if (shouldKeep(item, raw.tag)) {
+              bucket.add(item!);
+            }
+          }
+        }
+        if (bucket.isNotEmpty) {
+          buckets.add(bucket);
+        }
+      }
+
+      // 多关键词交叉混排，避免连续十几条全是同一个词
+      final maxLen = buckets.fold<int>(
+        0,
+        (m, b) => b.length > m ? b.length : m,
+      );
+      for (var idx = 0; idx < maxLen; idx++) {
+        for (final b in buckets) {
+          if (idx < b.length) {
+            result.add(b[idx]);
+          }
+        }
+      }
+      return result;
     }
 
     final appRes = await VideoHttp.rcmdVideoListApp(freshIdx: _freshIdx++);
