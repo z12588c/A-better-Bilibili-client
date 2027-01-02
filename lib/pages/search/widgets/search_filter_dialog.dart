@@ -3,7 +3,7 @@ import 'package:PiliPlus/utils/search_keyword_filter.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 弹出类似 Pixiv「搜索条件 · 详细设置」的高级关键词设置对话框，集成 AI 自然语言理解与语义过滤。
+/// 弹出类似 Pixiv「搜索条件 · 详细设置」的高级关键词设置对话框，集成 AI 自然语言理解、模型选择、UP主限定与排除转载切片。
 Future<SearchKeywordFilter?> showSearchKeywordFilterDialog(
   BuildContext context, {
   required SearchKeywordFilter initialFilter,
@@ -34,9 +34,12 @@ class _SearchKeywordFilterDialogState
   late final TextEditingController _allCtr;
   late final TextEditingController _anyCtr;
   late final TextEditingController _excludeCtr;
+  late final TextEditingController _authorCtr;
   bool _hasDefault = SearchKeywordFilter.hasDefault();
+  bool _excludeReposts = false;
   bool _useAiFilter = false;
   bool _isParsing = false;
+  bool _lastParseFailed = false;
   String? _aiSummary;
 
   @override
@@ -54,6 +57,10 @@ class _SearchKeywordFilterDialogState
     _excludeCtr = TextEditingController(
       text: widget.initialFilter.excludeKeywords.join(' '),
     );
+    _authorCtr = TextEditingController(
+      text: widget.initialFilter.onlyAuthors.join(' '),
+    );
+    _excludeReposts = widget.initialFilter.excludeReposts;
     _useAiFilter =
         widget.initialFilter.useAiFilter && SearchAiHelper.isConfigured;
     _aiSummary = widget.initialFilter.aiSummary;
@@ -65,6 +72,7 @@ class _SearchKeywordFilterDialogState
     _allCtr.dispose();
     _anyCtr.dispose();
     _excludeCtr.dispose();
+    _authorCtr.dispose();
     super.dispose();
   }
 
@@ -74,6 +82,8 @@ class _SearchKeywordFilterDialogState
       allKeywords: SearchKeywordFilter.splitKeywords(_allCtr.text),
       anyKeywords: SearchKeywordFilter.splitKeywords(_anyCtr.text),
       excludeKeywords: SearchKeywordFilter.splitKeywords(_excludeCtr.text),
+      onlyAuthors: SearchKeywordFilter.splitKeywords(_authorCtr.text),
+      excludeReposts: _excludeReposts,
       naturalIntent: intent.isNotEmpty ? intent : null,
       aiSummary: _aiSummary,
       useAiFilter: _useAiFilter && SearchAiHelper.isConfigured,
@@ -86,7 +96,10 @@ class _SearchKeywordFilterDialogState
       SmartDialog.showToast('请先输入你想搜索的内容描述');
       return;
     }
-    setState(() => _isParsing = true);
+    setState(() {
+      _isParsing = true;
+      _lastParseFailed = false;
+    });
     try {
       final result = await SearchAiHelper.parseNaturalQuery(
         raw,
@@ -96,8 +109,11 @@ class _SearchKeywordFilterDialogState
       _allCtr.text = result.filter.allKeywords.join(' ');
       _anyCtr.text = result.filter.anyKeywords.join(' ');
       _excludeCtr.text = result.filter.excludeKeywords.join(' ');
+      _authorCtr.text = result.filter.onlyAuthors.join(' ');
       setState(() {
+        _excludeReposts = result.filter.excludeReposts;
         _aiSummary = result.summary;
+        _lastParseFailed = result.error != null;
         if (result.usedAi && SearchAiHelper.isConfigured) {
           _useAiFilter = true;
         }
@@ -111,7 +127,6 @@ class _SearchKeywordFilterDialogState
 
   Future<void> _applyAndClose() async {
     var filter = _buildCurrentFilter();
-    // 若用户只在 AI 描述框输入了自然语言而未先点「AI 解析」，点「应用」时自动解析
     if (!filter.hasPositiveKeywords && _intentCtr.text.trim().isNotEmpty) {
       setState(() => _isParsing = true);
       try {
@@ -157,8 +172,11 @@ class _SearchKeywordFilterDialogState
     _allCtr.clear();
     _anyCtr.clear();
     _excludeCtr.clear();
+    _authorCtr.clear();
     setState(() {
+      _excludeReposts = false;
       _aiSummary = null;
+      _lastParseFailed = false;
       _useAiFilter = false;
     });
   }
@@ -173,7 +191,7 @@ class _SearchKeywordFilterDialogState
       hintText: hint,
       filled: true,
       fillColor: cs.surfaceContainerHighest.withValues(alpha: 0.65),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: BorderSide.none,
@@ -185,9 +203,9 @@ class _SearchKeywordFilterDialogState
     );
 
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-      titlePadding: const EdgeInsets.fromLTRB(20, 18, 12, 4),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      contentPadding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+      titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
       title: Row(
         children: [
           const Expanded(
@@ -204,7 +222,7 @@ class _SearchKeywordFilterDialogState
         ],
       ),
       content: SizedBox(
-        width: 420,
+        width: 430,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -252,9 +270,15 @@ class _SearchKeywordFilterDialogState
                                 : Icons.tune_rounded,
                             size: 15,
                           ),
-                          label: Text(
-                            aiReady ? 'AI 已就绪' : '配置 AI',
-                            style: const TextStyle(fontSize: 12),
+                          label: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 145),
+                            child: Text(
+                              aiReady
+                                  ? '模型: ${SearchAiHelper.modelLabel}'
+                                  : '配置 AI / 模型',
+                              style: const TextStyle(fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       ],
@@ -267,7 +291,7 @@ class _SearchKeywordFilterDialogState
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _parseIntent(),
                       decoration: inputDecoration(
-                        '直接描述需求，如：原神妮露实战教学或配队，不要抽卡和剧情',
+                        '描述需求，如：血狼破军的测评视频，不要转载和切片',
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -340,86 +364,96 @@ class _SearchKeywordFilterDialogState
                     ),
                     if (_aiSummary != null && _aiSummary!.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      Text(
-                        _aiSummary!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          height: 1.35,
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (_lastParseFailed
+                                  ? cs.errorContainer
+                                  : cs.surface)
+                              .withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          _aiSummary!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: _lastParseFailed
+                                ? cs.onErrorContainer
+                                : cs.onSurfaceVariant,
+                            height: 1.35,
+                          ),
                         ),
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Text(
                 '含有全部关键词',
                 style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               TextField(
                 controller: _allCtr,
                 textInputAction: TextInputAction.next,
                 decoration: inputDecoration('输入核心关键词（空格分隔）'),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Text(
                 '含有某个关键词',
                 style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               TextField(
                 controller: _anyCtr,
                 textInputAction: TextInputAction.next,
                 decoration: inputDecoration('输入细分方向或近义词（命中任意一个即可）'),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              Text(
+                '限定 UP 主（只看本人投稿）',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 5),
+              TextField(
+                controller: _authorCtr,
+                textInputAction: TextInputAction.next,
+                decoration: inputDecoration('如：血狼破军（过滤他人搬运/切片/二创）'),
+              ),
+              const SizedBox(height: 10),
               Text(
                 '不含有关键词',
                 style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               TextField(
                 controller: _excludeCtr,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _applyAndClose(),
                 decoration: inputDecoration('输入要排除的词条（结果将严格过滤）'),
               ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
+              const SizedBox(height: 8),
+              FilterChip(
+                selected: _excludeReposts,
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(Icons.block_rounded, size: 15),
+                label: const Text(
+                  '排除转载 / 搬运 / 切片 / 录播',
+                  style: TextStyle(fontSize: 12.5),
                 ),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 16,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '可用空格分隔多个关键词，或直接在顶部输入自然语言让 AI 自动拆分',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                onSelected: (v) => setState(() => _excludeReposts = v),
               ),
               const SizedBox(height: 8),
               Row(
