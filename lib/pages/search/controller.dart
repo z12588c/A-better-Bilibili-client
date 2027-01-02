@@ -9,8 +9,11 @@ import 'package:PiliPlus/models_new/search/search_trending/data.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
+import 'package:PiliPlus/pages/search/widgets/search_filter_dialog.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/search_keyword_filter.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,6 +98,10 @@ class SSearchController extends GetxController
   // uid
   final RxBool showUidBtn = false.obs;
 
+  // 高级搜索条件（含全部 / 含某个 / 不含关键词）
+  late final Rx<SearchKeywordFilter> keywordFilter =
+      SearchKeywordFilter.loadDefault().obs;
+
   // history
   RxBool get recordSearchHistory => _baseCtr.recordSearchHistory;
   RxList<String> get historyList => _baseCtr.historyList;
@@ -162,25 +169,77 @@ class SSearchController extends GetxController
     }
   }
 
+  SearchKeywordFilter buildEffectiveFilter() {
+    final parsed = SearchKeywordFilter.fromRawQuery(controller.text);
+    final saved = keywordFilter.value;
+    return SearchKeywordFilter(
+      allKeywords: parsed.allKeywords.isNotEmpty
+          ? parsed.allKeywords
+          : saved.allKeywords,
+      anyKeywords: SearchKeywordFilter(
+        anyKeywords: parsed.anyKeywords,
+      ).mergeWith(SearchKeywordFilter(anyKeywords: saved.anyKeywords)).anyKeywords,
+      excludeKeywords: SearchKeywordFilter(
+        excludeKeywords: parsed.excludeKeywords,
+      ).mergeWith(SearchKeywordFilter(excludeKeywords: saved.excludeKeywords)).excludeKeywords,
+    );
+  }
+
+  Future<void> openAdvancedFilter(BuildContext context) async {
+    searchFocusNode.unfocus();
+    final current = buildEffectiveFilter();
+    final res = await showSearchKeywordFilterDialog(
+      context,
+      initialFilter: current,
+    );
+    if (res == null) return;
+    keywordFilter.value = res;
+    controller.text = res.allKeywords.join(' ');
+    validateUid();
+    if (res.hasPositiveKeywords) {
+      await submit(overrideFilter: res);
+    }
+  }
+
+  void clearAdvancedFilter() {
+    keywordFilter.value = SearchKeywordFilter(
+      allKeywords: keywordFilter.value.allKeywords,
+    );
+  }
+
   // 搜索
-  Future<void> submit() async {
-    if (controller.text.isEmpty) {
-      if (hintText.isNullOrEmpty) return;
+  Future<void> submit({SearchKeywordFilter? overrideFilter}) async {
+    final baseFilter = overrideFilter ?? buildEffectiveFilter();
+    if (controller.text.trim().isEmpty && !baseFilter.hasPositiveKeywords) {
+      if (hintText.isNullOrEmpty) {
+        if (baseFilter.excludeKeywords.isNotEmpty) {
+          SmartDialog.showToast('请至少输入一个搜索关键词');
+        }
+        return;
+      }
       controller.text = hintText!;
       validateUid();
     }
 
-    final text = controller.text;
-
-    if (await PiliScheme.routePushFromUrl(text, selfHandle: true)) {
+    final rawText = controller.text.trim();
+    if (rawText.isNotEmpty &&
+        await PiliScheme.routePushFromUrl(rawText, selfHandle: true)) {
       return;
     }
 
-    if (recordSearchHistory.value) {
-      final index = historyList.indexOf(text);
+    final effectiveFilter = overrideFilter ?? buildEffectiveFilter();
+    if (!effectiveFilter.hasPositiveKeywords) {
+      SmartDialog.showToast('请至少输入一个搜索关键词');
+      return;
+    }
+
+    final displayText = effectiveFilter.toDisplayExpression();
+
+    if (recordSearchHistory.value && displayText.isNotEmpty) {
+      final index = historyList.indexOf(displayText);
       if (index != 0) {
         if (index != -1) historyList.removeAt(index);
-        historyList.insert(0, text);
+        historyList.insert(0, displayText);
         GStorage.historyWord.put('cacheList', historyList);
       }
     }
@@ -188,12 +247,16 @@ class SSearchController extends GetxController
     searchFocusNode.unfocus();
     Get.toNamed(
       '/searchResult',
-      parameters: {'tag': tag, 'keyword': text},
-      arguments: {'initIndex': initIndex, 'fromSearch': true},
+      parameters: {'tag': tag, 'keyword': displayText},
+      arguments: {
+        'initIndex': initIndex,
+        'fromSearch': true,
+        'keywordFilter': effectiveFilter,
+      },
     )?.then((val) {
       searchFocusNode.requestFocus();
-      if (val is bool && val) {
-        onValueChanged(text);
+      if (val is bool && val && rawText.isNotEmpty) {
+        onValueChanged(rawText);
       }
     });
   }
