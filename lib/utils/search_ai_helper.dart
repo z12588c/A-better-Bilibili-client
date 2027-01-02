@@ -99,20 +99,44 @@ abstract final class SearchAiHelper {
     _AiProviderPreset(
       name: 'Gemini 兼容',
       baseUrl: 'generativelanguage.googleapis.com/v1beta/openai',
-      defaultModel: 'gemini-2.5-flash',
-      models: <String>['gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+      defaultModel: 'gemini-4-hydrogen',
+      models: <String>[
+        'gemini-4-hydrogen',
+        'gemini-3.5-flash-lite',
+        'gemini-3.1-flash-lite',
+        'gemini-2.5-flash-lite',
+      ],
     ),
   ];
 
+  static const _kFilterModelKey = 'search_ai_filter_model';
+
   static bool get isConfigured => SubtitleTranslator.apiKey.trim().isNotEmpty;
 
-  static String get modelLabel {
-    var m = SubtitleTranslator.apiModel.trim();
+  static String _cleanModelId(String raw) {
+    var m = raw.trim();
     if (m.startsWith('models/')) {
       m = m.substring('models/'.length);
     }
+    return m;
+  }
+
+  /// 主模型（用于自然语言意图解析与联网调用）。
+  static String get modelLabel {
+    final m = _cleanModelId(SubtitleTranslator.apiModel);
     return m.isNotEmpty ? m : 'gpt-4o-mini';
   }
+
+  /// 副模型（用于搜索结果语义筛查与精排，留空则沿用主模型）。
+  static String get filterModel => _cleanModelId(
+        GStorage.setting.get(_kFilterModelKey, defaultValue: '') as String,
+      );
+
+  static set filterModel(String v) =>
+      GStorage.setting.put(_kFilterModelKey, _cleanModelId(v));
+
+  static String get effectiveFilterModelLabel =>
+      filterModel.isNotEmpty ? filterModel : modelLabel;
 
   static String _normalizeBaseUrl(String raw) {
     final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
@@ -694,6 +718,7 @@ abstract final class SearchAiHelper {
       intentDesc.writeln('必须排除的内容：${filter.excludeKeywords.join("、")}');
     }
 
+    final filterModelName = effectiveFilterModelLabel;
     final sw = Stopwatch()..start();
     try {
       final res = await _dio.post<dynamic>(
@@ -706,7 +731,7 @@ abstract final class SearchAiHelper {
           receiveTimeout: const Duration(seconds: 15),
         ),
         data: {
-          'model': modelLabel,
+          'model': filterModelName,
           'temperature': 0.1,
           'messages': [
             {
@@ -735,7 +760,7 @@ abstract final class SearchAiHelper {
           usedAi: false,
           keptCount: items.length,
           totalCount: items.length,
-          model: modelLabel,
+          model: filterModelName,
           error: 'AI 返回格式非索引数组',
         );
       }
@@ -747,7 +772,7 @@ abstract final class SearchAiHelper {
           usedAi: false,
           keptCount: items.length,
           totalCount: items.length,
-          model: modelLabel,
+          model: filterModelName,
           error: 'AI 返回 JSON 格式异常',
         );
       }
@@ -766,7 +791,7 @@ abstract final class SearchAiHelper {
           usedAi: true,
           keptCount: 0,
           totalCount: head.length,
-          model: modelLabel,
+          model: filterModelName,
           elapsedMs: sw.elapsedMilliseconds,
           error: '本页无完全匹配项，已保留规则结果',
         );
@@ -776,7 +801,7 @@ abstract final class SearchAiHelper {
         usedAi: true,
         keptCount: ranked.length,
         totalCount: head.length,
-        model: modelLabel,
+        model: filterModelName,
         elapsedMs: sw.elapsedMilliseconds,
       );
     } catch (e) {
@@ -785,7 +810,7 @@ abstract final class SearchAiHelper {
         usedAi: false,
         keptCount: items.length,
         totalCount: items.length,
-        model: modelLabel,
+        model: filterModelName,
         error: _describeError(e),
       );
     }
@@ -796,9 +821,11 @@ abstract final class SearchAiHelper {
     final baseCtrl = TextEditingController(text: SubtitleTranslator.apiBaseUrl);
     final keyCtrl = TextEditingController(text: SubtitleTranslator.apiKey);
     final modelCtrl = TextEditingController(text: SubtitleTranslator.apiModel);
+    final filterModelCtrl = TextEditingController(text: filterModel);
     final modelFilterCtrl = TextEditingController();
 
     var fetchedModels = <String>[];
+    var selectingFilterModel = false;
     var isFetchingModels = false;
     var isTesting = false;
     String? statusMsg;
@@ -816,7 +843,9 @@ abstract final class SearchAiHelper {
             for (final p in _presets)
               if (baseCtrl.text.trim().contains(p.baseUrl.split('/').first))
                 ...p.models,
-            if (modelCtrl.text.trim().isNotEmpty) modelCtrl.text.trim(),
+            if (modelCtrl.text.trim().isNotEmpty) _cleanModelId(modelCtrl.text),
+            if (filterModelCtrl.text.trim().isNotEmpty)
+              _cleanModelId(filterModelCtrl.text),
           }.toList();
 
           return AlertDialog(
@@ -892,8 +921,8 @@ abstract final class SearchAiHelper {
                           child: TextField(
                             controller: modelCtrl,
                             decoration: const InputDecoration(
-                              labelText: '模型名称',
-                              hintText: '如 deepseek-chat / gpt-4o-mini',
+                              labelText: '主模型（理解搜索意图）',
+                              hintText: '如 gemini-4-hydrogen / deepseek-chat',
                               border: OutlineInputBorder(),
                               isDense: true,
                             ),
@@ -956,7 +985,52 @@ abstract final class SearchAiHelper {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: filterModelCtrl,
+                      decoration: const InputDecoration(
+                        labelText: '副模型（筛查过滤结果，留空则同主模型）',
+                        hintText: '推荐轻量便宜模型，如 gemini-3.1-flash-lite',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
                     if (quickModels.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Text(
+                            '点选填入：',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            selected: !selectingFilterModel,
+                            label: const Text(
+                              '主模型',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            onSelected: (_) => setState(
+                              () => selectingFilterModel = false,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            selected: selectingFilterModel,
+                            label: const Text(
+                              '副模型（筛查）',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            onSelected: (_) => setState(
+                              () => selectingFilterModel = true,
+                            ),
+                          ),
+                        ],
+                      ),
                       if (quickModels.length > 6) ...[
                         const SizedBox(height: 8),
                         TextField(
@@ -1001,19 +1075,22 @@ abstract final class SearchAiHelper {
                                   for (final m in visibleModels)
                                     ChoiceChip(
                                       visualDensity: VisualDensity.compact,
-                                      selected: modelCtrl.text
-                                              .trim()
-                                              .replaceFirst(
-                                                RegExp(r'^models/'),
-                                                '',
-                                              ) ==
+                                      selected: _cleanModelId(
+                                            selectingFilterModel
+                                                ? filterModelCtrl.text
+                                                : modelCtrl.text,
+                                          ) ==
                                           m,
                                       label: Text(
                                         m,
                                         style: const TextStyle(fontSize: 11.5),
                                       ),
                                       onSelected: (_) {
-                                        modelCtrl.text = m;
+                                        if (selectingFilterModel) {
+                                          filterModelCtrl.text = m;
+                                        } else {
+                                          modelCtrl.text = m;
+                                        }
                                         setState(() {});
                                       },
                                     ),
@@ -1084,16 +1161,18 @@ abstract final class SearchAiHelper {
               FilledButton(
                 onPressed: () {
                   final base = baseCtrl.text.trim();
-                  final model = modelCtrl.text.trim();
+                  final model = _cleanModelId(modelCtrl.text);
                   SubtitleTranslator.apiBaseUrl = _normalizeBaseUrl(base);
                   SubtitleTranslator.apiKey = keyCtrl.text.trim();
                   SubtitleTranslator.apiModel =
                       model.isEmpty ? 'gpt-4o-mini' : model;
+                  filterModel = filterModelCtrl.text;
                   Navigator.of(ctx).pop(true);
+                  final desc = filterModel.isNotEmpty && filterModel != modelLabel
+                      ? '主：$modelLabel / 副：$filterModel'
+                      : modelLabel;
                   SmartDialog.showToast(
-                    isConfigured
-                        ? 'AI 配置已保存（$modelLabel）'
-                        : '已清空 AI Key',
+                    isConfigured ? 'AI 配置已保存（$desc）' : '已清空 AI Key',
                   );
                 },
                 child: const Text('保存'),
